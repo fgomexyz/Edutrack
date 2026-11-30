@@ -52,6 +52,18 @@ class UserDataSource @Inject constructor(
         }
     }
 
+    fun getUserByIdFlow(userId: String): Flow<UserDto?> = callbackFlow {
+        val listener = collection.document(userId).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.e("UserDataSource", "Error listening to user $userId", error)
+                close(error)
+                return@addSnapshotListener
+            }
+            trySend(snapshot?.toUserDto())
+        }
+        awaitClose { listener.remove() }
+    }
+
     suspend fun getUserByEmail(email: String): UserDto? {
         return try {
             val snapshot = collection.whereEqualTo("email", email).limit(1).get().await()
@@ -68,10 +80,6 @@ class UserDataSource @Inject constructor(
 
     suspend fun updateUser(user: UserDto) {
         collection.document(user.id.orEmpty()).set(user).await()
-    }
-
-    suspend fun setUserRole(userId: String, role: String) {
-        collection.document(userId).update("role", role).await()
     }
 
     suspend fun deleteUser(userId: String) {

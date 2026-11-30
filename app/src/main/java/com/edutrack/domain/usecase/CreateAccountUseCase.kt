@@ -18,8 +18,7 @@ class CreateAccountUseCase @Inject constructor(
     suspend operator fun invoke(
         email: String,
         password: String,
-        displayName: String,
-        role: UserRole
+        displayName: String
     ): Result<User> {
         val trimmedEmail = email.trim()
         val trimmedName = displayName.trim()
@@ -40,7 +39,8 @@ class CreateAccountUseCase @Inject constructor(
             return Result.failure(IllegalArgumentException("El nombre no puede estar vacío."))
         }
 
-        val authResult = authRepository.createAccount(trimmedEmail, password, trimmedName, role)
+        val role = UserRole.STUDENT
+        val authResult = authRepository.createAccount(trimmedEmail, password, trimmedName)
         return authResult.fold(
             onSuccess = { userId ->
                 try {
@@ -54,7 +54,13 @@ class CreateAccountUseCase @Inject constructor(
                     userRepository.createUser(newUser)
                     Result.success(newUser)
                 } catch (e: Exception) {
-                    Result.failure(Exception("Cuenta creada pero error al guardar perfil de usuario: ${e.message}", e))
+                    val rollbackError = runCatching { authRepository.deleteAccount() }.exceptionOrNull()
+                    val message = if (rollbackError == null) {
+                        "No se pudo completar el registro. Inténtalo de nuevo."
+                    } else {
+                        "No se pudo completar el registro y tampoco revertir la cuenta. Contacta con soporte."
+                    }
+                    Result.failure(Exception(message, e))
                 }
             },
             onFailure = { error ->

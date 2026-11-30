@@ -76,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.edutrack.BuildConfig
 import com.edutrack.domain.model.Course
 import com.edutrack.domain.model.JustificationStatus
 import com.edutrack.domain.model.Semester
@@ -707,57 +708,60 @@ fun DashboardAdminSection(
                         }
                     }
 
-                    // Banco de Pruebas en vivo para validar métricas, reportes y estadísticas
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // El banco de pruebas solo existe en builds debug; en producción las
+                    // reglas de Firestore también bloquean cualquier escritura bench_.
+                    if (BuildConfig.DEBUG) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                                shape = RoundedCornerShape(14.dp)
                             ) {
-                                Text(
-                                    text = "Banco de Pruebas de Métricas y Estadísticas",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Text(
-                                    text = "Genera 3 cursos (BENCH-101/202/303), 12 sesiones, asistencias mixtas, alumnos en riesgo (<70%), 2 justificaciones pendientes y un período histórico cerrado sin alterar tus registros reales.",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Button(
-                                        onClick = onSeedTestBench,
-                                        enabled = !reportUiState.isSeedingTestBench,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
+                                    Text(
+                                        text = "Banco de Pruebas de Métricas y Estadísticas",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = "Genera 3 cursos (BENCH-101/202/303), 12 sesiones, asistencias mixtas, alumnos en riesgo (<70%), 2 justificaciones pendientes y un período histórico cerrado sin alterar tus registros reales.",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        if (reportUiState.isSeedingTestBench) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = MaterialTheme.colorScheme.onPrimary
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                        Button(
+                                            onClick = onSeedTestBench,
+                                            enabled = !reportUiState.isSeedingTestBench,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            if (reportUiState.isSeedingTestBench) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(16.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                            }
+                                            Text("Cargar Banco", fontSize = 12.sp)
                                         }
-                                        Text("Cargar Banco", fontSize = 12.sp)
-                                    }
-                                    OutlinedButton(
-                                        onClick = onClearTestBench,
-                                        enabled = !reportUiState.isSeedingTestBench,
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Limpiar Demo", fontSize = 12.sp)
+                                        OutlinedButton(
+                                            onClick = onClearTestBench,
+                                            enabled = !reportUiState.isSeedingTestBench,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Limpiar Demo", fontSize = 12.sp)
+                                        }
                                     }
                                 }
                             }

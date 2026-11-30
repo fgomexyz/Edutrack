@@ -2,7 +2,6 @@ package com.edutrack.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.edutrack.domain.model.UserRole
 import com.edutrack.domain.repository.AuthRepository
 import com.edutrack.domain.usecase.CreateAccountUseCase
 import com.edutrack.domain.usecase.SignInWithEmailUseCase
@@ -81,10 +80,10 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    fun createAccount(email: String, password: String, displayName: String, role: UserRole) {
+    fun createAccount(email: String, password: String, displayName: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthenticating = true, error = null, successMessage = null) }
-            val result = createAccountUseCase(email, password, displayName, role)
+            val result = createAccountUseCase(email, password, displayName)
             result.fold(
                 onSuccess = { user ->
                     _uiState.update {

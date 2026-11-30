@@ -1,0 +1,136 @@
+rules_version = '2';
+
+/**
+ * EduTrack — reglas de seguridad de Firestore.
+ *
+ * El rol se lee del documento users/{uid} desde el servidor de reglas, nunca del
+ * cliente. Un usuario puede registrarse únicamente como STUDENT y no puede
+ * cambiar su propio rol; solo ADMIN/COORDINATOR pueden hacerlo.
+ *
+ * Los documentos bench_* quedan bloqueados para escritura desde el cliente.
+ * El banco de pruebas solo se muestra en builds DEBUG (ver AdminScreen.kt).
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function roleOf(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role;
+    }
+
+    function hasRole(role) {
+      return signedIn() && roleOf(uid()) == role;
+    }
+
+    function isAdmin() {
+      return hasRole('ADMIN');
+    }
+
+    function isManager() {
+      return isAdmin() || hasRole('COORDINATOR');
+    }
+
+    function isStaff() {
+      return isManager() || hasRole('PROFESSOR');
+    }
+
+    function noBench(documentId) {
+      return !documentId.matches('^bench_');
+    }
+
+    function managerWrite(documentId) {
+      return isManager() && noBench(documentId);
+    }
+
+    function staffWrite(documentId) {
+      return isStaff() && noBench(documentId);
+    }
+
+    // La app necesita listar usuarios, cursos y reportes para roles académicos.
+    // Para un aislamiento total por curso haría falta un modelo de perfiles
+    // públicos o Cloud Functions; hoy se permite leer solo a sesiones autenticadas.
+    match /{document=**} {
+      allow read: if signedIn();
+    }
+
+    match /users/{userId} {
+      allow create: if signedIn()
+                    && noBench(userId)
+                    && userId == uid()
+                    && request.resource.data.keys().hasOnly([
+                         'id', 'name', 'email', 'role', 'profilePictureUrl'
+                       ])
+                    && request.resource.data.id == uid()
+                    && request.resource.data.email == request.auth.token.email
+                    && request.resource.data.name is string
+                    && request.resource.data.role == 'STUDENT';
+
+      allow update: if noBench(userId) && (
+        // El usuario solo puede editar su nombre/foto; jamás su rol ni su email.
+        (userId == uid()
+         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'profilePictureUrl'
+            ]))
+        || // ADMIN/COORDINATOR sí pueden gestionar roles.
+        (isManager()
+         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'email', 'role', 'profilePictureUrl'
+            ]))
+      );
+
+      allow delete: if noBench(userId) && (isManager() || (signedIn() && userId == uid()));
+    }
+
+    match /semesters/{semesterId} {
+      allow create, update, delete: if managerWrite(semesterId);
+    }
+
+    match /courses/{courseId} {
+      allow create, update, delete: if managerWrite(courseId);
+    }
+
+    match /professors/{professorId} {
+      allow create, update, delete: if managerWrite(professorId);
+    }
+
+    match /students/{studentId} {
+      allow create, update, delete: if managerWrite(studentId);
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow create, update, delete: if managerWrite(enrollmentId);
+    }
+
+    match /sessions/{sessionId} {
+      // Un profesor puede abrir/cerrar sus sesiones; ADMIN/COORDINATOR también.
+      allow create, update, delete: if staffWrite(sessionId);
+    }
+
+    match /attendance/{attendanceId} {
+      // El estudiante solo crea su propia asistencia.
+      allow create: if signedIn()
+                    && noBench(attendanceId)
+                    && request.resource.data.studentId == uid()
+                    && request.resource.data.status in ['PRESENT', 'LATE'];
+
+      // Cambios de estado (JUSTIFIED/ABSENT) son responsabilidad del profesorado.
+      allow update, delete: if staffWrite(attendanceId);
+    }
+
+    match /justifications/{justificationId} {
+      allow create: if signedIn()
+                    && noBench(justificationId)
+                    && request.resource.data.studentId == uid()
+                    && request.resource.data.status == 'PENDING';
+
+      allow update, delete: if staffWrite(justificationId);
+    }
+  }
+}

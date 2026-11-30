@@ -4,7 +4,6 @@ import com.edutrack.data.datasource.FirebaseAuthDataSource
 import com.edutrack.data.datasource.UserDataSource
 import com.edutrack.data.mapper.toDomain
 import com.edutrack.domain.model.User
-import com.edutrack.domain.model.UserRole
 import com.edutrack.domain.repository.AuthRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -25,9 +24,7 @@ class AuthRepositoryImpl @Inject constructor(
         if (firebaseUser == null) {
             flowOf(null)
         } else {
-            userDataSource.getUsers().map { users ->
-                users.find { it.id == firebaseUser.uid }?.toDomain()
-            }
+            userDataSource.getUserByIdFlow(firebaseUser.uid).map { it?.toDomain() }
         }
     }
 
@@ -46,8 +43,8 @@ class AuthRepositoryImpl @Inject constructor(
         firebaseAuthDataSource.signOut()
     }
 
-    override suspend fun setUserRole(userId: String, role: UserRole) {
-        userDataSource.setUserRole(userId, role.name)
+    override suspend fun deleteAccount() {
+        firebaseAuthDataSource.deleteCurrentAccount()
     }
 
     override suspend fun sendPasswordResetEmail(email: String) {
@@ -57,8 +54,7 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun createAccount(
         email: String,
         password: String,
-        displayName: String,
-        role: UserRole
+        displayName: String
     ): Result<String> {
         return try {
             val firebaseUser = firebaseAuthDataSource.createAccount(email, password)

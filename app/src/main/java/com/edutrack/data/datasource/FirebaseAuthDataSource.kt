@@ -51,6 +51,12 @@ class FirebaseAuthDataSource @Inject constructor(
         firebaseAuth.sendPasswordResetEmail(email).await()
     }
 
+    suspend fun deleteCurrentAccount() {
+        val user = firebaseAuth.currentUser
+            ?: throw IllegalStateException("No hay una sesión activa para eliminar la cuenta.")
+        user.delete().await()
+    }
+
     fun signOut() {
         firebaseAuth.signOut()
     }

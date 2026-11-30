@@ -28,11 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +53,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edutrack.domain.model.User
-import com.edutrack.domain.model.UserRole
 import com.edutrack.presentation.viewmodel.AuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,9 +68,7 @@ fun LoginScreen(
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
-    var selectedRole by remember { mutableStateOf(UserRole.STUDENT) }
     var passwordVisible by remember { mutableStateOf(false) }
-    var roleDropdownExpanded by remember { mutableStateOf(false) }
 
     var showResetDialog by remember { mutableStateOf(false) }
     var resetEmail by remember { mutableStateOf("") }
@@ -172,40 +165,6 @@ fun LoginScreen(
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
-
-                    ExposedDropdownMenuBox(
-                        expanded = roleDropdownExpanded,
-                        onExpandedChange = { roleDropdownExpanded = !roleDropdownExpanded },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = selectedRole.name,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Rol Institucional") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleDropdownExpanded) },
-                            modifier = Modifier
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
-                                .fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = roleDropdownExpanded,
-                            onDismissRequest = { roleDropdownExpanded = false }
-                        ) {
-                            UserRole.entries.forEach { role ->
-                                DropdownMenuItem(
-                                    text = { Text(role.name) },
-                                    onClick = {
-                                        selectedRole = role
-                                        roleDropdownExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 OutlinedTextField(
@@ -261,7 +220,7 @@ fun LoginScreen(
                     onClick = {
                         authViewModel.clearMessages()
                         if (isRegisterMode) {
-                            authViewModel.createAccount(email, password, displayName, selectedRole)
+                            authViewModel.createAccount(email, password, displayName)
                         } else {
                             authViewModel.signIn(email, password)
                         }
