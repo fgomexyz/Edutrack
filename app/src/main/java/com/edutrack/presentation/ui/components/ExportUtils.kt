@@ -14,6 +14,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
+import androidx.annotation.RequiresApi
+import androidx.core.content.FileProvider
 import com.edutrack.domain.model.AcademicReport
 import com.edutrack.domain.model.CourseAttendanceReport
 import com.edutrack.domain.model.StudentAttendanceReport
@@ -957,7 +959,10 @@ object ExportUtils {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Núcleo de guardado en Descargas (MediaStore API ≥29 / legacy API 26-28)
+    // Núcleo de guardado:
+    // - API ≥29: MediaStore.Downloads (URI de contenido, sin permisos).
+    // - API 26-28: directorio Downloads específico de la app + FileProvider.
+    //   Evita WRITE_EXTERNAL_STORAGE y FileUriExposedException (file://).
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun saveToDownloads(
@@ -967,38 +972,67 @@ object ExportUtils {
         writer: (OutputStream) -> Unit
     ): Uri? {
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                    put(MediaStore.Downloads.IS_PENDING, 1)
-                }
-                val resolver = context.contentResolver
-                val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                val uri = resolver.insert(collection, values)
-                    ?: throw IllegalStateException("MediaStore no pudo crear el archivo.")
-                resolver.openOutputStream(uri)?.use { writer(it) }
-                values.clear()
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                resolver.update(uri, values, null, null)
-                Toast.makeText(context, "Guardado en Descargas: $fileName", Toast.LENGTH_LONG).show()
-                uri
+            val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                saveViaMediaStore(context, fileName, mimeType, writer)
             } else {
-                @Suppress("DEPRECATION")
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (!downloadsDir.exists()) downloadsDir.mkdirs()
-                val file = File(downloadsDir, fileName)
-                FileOutputStream(file).use { writer(it) }
-                android.media.MediaScannerConnection.scanFile(
-                    context, arrayOf(file.absolutePath), arrayOf(mimeType), null
-                )
-                Toast.makeText(context, "Guardado en Descargas: ${file.absolutePath}", Toast.LENGTH_LONG).show()
-                Uri.fromFile(file)
+                saveViaFileProvider(context, fileName, writer)
             }
+            Toast.makeText(context, "Guardado en Descargas: $fileName", Toast.LENGTH_LONG).show()
+            uri
         } catch (e: Exception) {
             Toast.makeText(context, "Error al guardar: ${e.message}", Toast.LENGTH_LONG).show()
             null
         }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun saveViaMediaStore(
+        context: Context,
+        fileName: String,
+        mimeType: String,
+        writer: (OutputStream) -> Unit
+    ): Uri {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("MediaStore no pudo crear el archivo.")
+
+        try {
+            resolver.openOutputStream(uri)?.use(writer)
+                ?: throw IllegalStateException("No se pudo abrir el archivo para escritura.")
+        } catch (e: Exception) {
+            resolver.delete(uri, null, null)
+            throw e
+        }
+
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        return uri
+    }
+
+    private fun saveViaFileProvider(
+        context: Context,
+        fileName: String,
+        writer: (OutputStream) -> Unit
+    ): Uri {
+        val downloadsDir = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "EduTrack"
+        ).apply { mkdirs() }
+        val file = File(downloadsDir, fileName)
+
+        FileOutputStream(file).use(writer)
+
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
     }
 
     /**
