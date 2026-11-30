@@ -3,6 +3,16 @@
 /build
 /app/build
 
+# Release artifacts & signing keys (never commit compiled bundles/APKs)
+/app/release/
+*.aab
+*.apk
+*.jks
+*.keystore
+
+# Firebase configuration (contains Google API key; copy google-services.json.example locally)
+app/google-services.json
+
 # Local IDE / SDK configuration
 /local.properties
 /.idea/
@@ -15,5 +25,3 @@
 
 # OS
 .DS_Store
-
-# Nota: app/google-services.json SÍ se versiona (contiene la configuración del app de Firebase).

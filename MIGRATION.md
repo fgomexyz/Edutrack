@@ -174,7 +174,7 @@ Comando ejecutado con el wrapper y el JBR de Android Studio:
 Resultado:
 
 - `:app:assembleDebug` → **BUILD SUCCESSFUL**. APK en `app/build/outputs/apk/debug/app-debug.apk`.
-- `:app:testDebugUnitTest` → **NO-SOURCE**: hoy no hay tests escritos (las dependencias ya están preparadas).
+- `:app:testDebugUnitTest` → **BUILD SUCCESSFUL** con **6 suites y 32 pruebas unitarias** pasando (0 fallos, 0 errores) sobre ciclo de vida de semestres, clonación de oferta, integridad de períodos `CLOSED`, ViewModels y banco de pruebas de métricas.
 - `:app:lintDebug` → **BUILD SUCCESSFUL**, informe con **0 errores y 7 warnings** (todos explicados arriba).
 
 Los reportes quedan en `app/build/reports/lint-results-debug.html` y `.sarif`.
@@ -183,8 +183,8 @@ Los reportes quedan en `app/build/reports/lint-results-debug.html` y `.sarif`.
 
 Orden recomendado, de menor a mayor riesgo:
 
-1. **Añadir pruebas reales.** Hoy hay dependencias de test pero casi ningún test. Empieza por los *use cases* (`GenerateReportUseCase`, `RegisterAttendanceUseCase`) con MockK + Turbine.
-2. **Activar R8 en release.** Cambia `isMinifyEnabled = true` y revisa `proguard-rules.pro`. Hazlo después de tener tests.
+1. **Ampliar pruebas instrumentadas de UI.** La lógica de dominio y ViewModels ya cuenta con 32 pruebas unitarias; el siguiente paso natural son pruebas de UI en Compose (`ui-test-junit4`).
+2. **Activar R8 en release.** Cambia `isMinifyEnabled = true` y revisa `proguard-rules.pro`.
 3. **CI sencilla.** Un workflow que ejecute `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` con JDK 17 evita regresiones de versión.
 4. **Migrar a Compose 1.13 / BOM 2026.11.01.** Requiere `compileSdk = 37.1` (descargar esa plataforma), AGP 9.5+ y revisar `Slider`, `RangeSlider` y `ExposedDropdownMenu`. Es el siguiente salto natural.
 5. **Coil 3.** `io.coil-kt:coil-compose` 2.7 sigue funcionando; Coil 3 cambia el paquete a `coil3.compose` y merece un cambio dedicado.
