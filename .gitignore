@@ -1,0 +1,19 @@
+# Gradle
+.gradle/
+/build
+/app/build
+
+# Local IDE / SDK configuration
+/local.properties
+/.idea/
+*.iml
+
+# Native / captures
+.cxx/
+.externalNativeBuild/
+/captures/
+
+# OS
+.DS_Store
+
+# Nota: app/google-services.json SÍ se versiona (contiene la configuración del app de Firebase).

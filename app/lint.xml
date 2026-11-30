@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+      CameraX marca ImageProxy.image como experimental. El compilador Kotlin ya
+      acepta @OptIn(ExperimentalGetImage::class) en el composable, pero el
+      detector de lint no propaga esa anotación al lambda de ImageAnalysis.
+      Declaramos el opt-in a nivel de módulo, tal como recomienda el propio
+      mensaje de lint.
+    -->
+    <issue id="UnsafeOptInUsageError">
+        <option name="opt-in" value="androidx.camera.core.ExperimentalGetImage" />
+    </issue>
+</lint>
