@@ -10,6 +10,27 @@ android {
     namespace = "com.edutrack"
     compileSdk = 37
 
+    // La firma release se configura desde gradle.properties locales (ignorados por Git)
+    // o variables de entorno. Si no hay keystore, el APK/AAB queda sin firmar y el
+    // build sigue funcionando en CI sin secretos.
+    val releaseKeystorePath = providers.gradleProperty("edutrack.keystore.path")
+        .orElse(providers.environmentVariable("EDUTRACK_KEYSTORE_PATH"))
+        .orNull
+
+    signingConfigs {
+        create("release") {
+            if (releaseKeystorePath != null) {
+                storeFile = file(releaseKeystorePath)
+                storePassword = providers.gradleProperty("edutrack.keystore.password")
+                    .orElse(providers.environmentVariable("EDUTRACK_KEYSTORE_PASSWORD")).orNull
+                keyAlias = providers.gradleProperty("edutrack.key.alias")
+                    .orElse(providers.environmentVariable("EDUTRACK_KEY_ALIAS")).orNull
+                keyPassword = providers.gradleProperty("edutrack.key.password")
+                    .orElse(providers.environmentVariable("EDUTRACK_KEY_PASSWORD")).orNull
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.edutrack"
         minSdk = 26
@@ -22,11 +43,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (releaseKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
@@ -95,8 +120,6 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
-    implementation(libs.firebase.storage)
-    implementation(libs.firebase.messaging)
 
     // Hardware & Scanner (CameraX, ML Kit, ZXing)
     implementation(libs.androidx.camera.core)
@@ -109,9 +132,6 @@ dependencies {
     // Location (GPS validation)
     implementation(libs.play.services.location)
 
-    // Image Loading
-    implementation(libs.coil.compose)
-
     // Excel Export
     implementation(libs.poi)
     implementation(libs.poi.ooxml)
@@ -119,7 +139,6 @@ dependencies {
     // Unit Testing
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
-    testImplementation(libs.turbine)
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
