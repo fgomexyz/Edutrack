@@ -71,14 +71,22 @@ class CourseDataSource @Inject constructor(
     }
 
     suspend fun createCourse(course: CourseDto) {
-        collection.document(course.id.orEmpty()).set(course).await()
+        collection.requireDocument(course.id).set(course).await()
     }
 
     suspend fun updateCourse(course: CourseDto) {
-        collection.document(course.id.orEmpty()).set(course).await()
+        collection.requireDocument(course.id).set(course).await()
     }
 
     suspend fun deleteCourse(courseId: String) {
         collection.document(courseId).delete().await()
+    }
+
+    suspend fun createCourses(courses: List<CourseDto>) {
+        collection.writeInBatches(courses) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteCourses(courseIds: List<String>) {
+        collection.writeInBatches(courseIds) { delete(collection.requireDocument(it)) }
     }
 }

@@ -30,65 +30,38 @@ class ClearMetricsTestBenchUseCase @Inject constructor(
     suspend operator fun invoke(): Result<Int> {
         return try {
             val prefix = MetricsTestBenchBuilder.BENCH_ID_PREFIX
-            var deletedCount = 0
 
-            justificationRepository.getJustifications().first()
+            val justifications = justificationRepository.getJustifications().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    justificationRepository.deleteJustification(it.id)
-                    deletedCount++
-                }
-
-            attendanceRepository.getAllAttendance().first()
+            val attendances = attendanceRepository.getAllAttendance().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    attendanceRepository.deleteAttendance(it.id)
-                    deletedCount++
-                }
-
-            sessionRepository.getSessions().first()
+            val sessions = sessionRepository.getSessions().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    sessionRepository.deleteSession(it.id)
-                    deletedCount++
-                }
-
-            enrollmentRepository.getEnrollments().first()
+            val enrollments = enrollmentRepository.getEnrollments().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    enrollmentRepository.deleteEnrollment(it.id)
-                    deletedCount++
-                }
-
-            courseRepository.getCourses().first()
+            val courses = courseRepository.getCourses().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    courseRepository.deleteCourse(it.id)
-                    deletedCount++
-                }
-
-            professorRepository.getProfessors().first()
+            val professors = professorRepository.getProfessors().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    professorRepository.deleteProfessor(it.id)
-                    deletedCount++
-                }
-
-            userRepository.getUsers().first()
+            val users = userRepository.getUsers().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    userRepository.deleteUser(it.id)
-                    deletedCount++
-                }
-
-            semesterRepository.getSemesters().first()
+            val semesters = semesterRepository.getSemesters().first()
                 .filter { it.id.startsWith(prefix) }
-                .forEach {
-                    semesterRepository.deleteSemester(it.id)
-                    deletedCount++
-                }
 
-            Result.success(deletedCount)
+            // Borrado por lotes: cada colección se elimina de forma atómica.
+            justificationRepository.deleteJustifications(justifications.map { it.id })
+            attendanceRepository.deleteAttendances(attendances.map { it.id })
+            sessionRepository.deleteSessions(sessions.map { it.id })
+            enrollmentRepository.deleteEnrollments(enrollments.map { it.id })
+            courseRepository.deleteCourses(courses.map { it.id })
+            professorRepository.deleteProfessors(professors.map { it.id })
+            userRepository.deleteUsers(users.map { it.id })
+            semesterRepository.deleteSemesters(semesters.map { it.id })
+
+            Result.success(
+                justifications.size + attendances.size + sessions.size + enrollments.size +
+                    courses.size + professors.size + users.size + semesters.size
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }

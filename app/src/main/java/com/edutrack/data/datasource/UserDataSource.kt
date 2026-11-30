@@ -75,14 +75,22 @@ class UserDataSource @Inject constructor(
     }
 
     suspend fun createUser(user: UserDto) {
-        collection.document(user.id.orEmpty()).set(user).await()
+        collection.requireDocument(user.id).set(user).await()
     }
 
     suspend fun updateUser(user: UserDto) {
-        collection.document(user.id.orEmpty()).set(user).await()
+        collection.requireDocument(user.id).set(user).await()
     }
 
     suspend fun deleteUser(userId: String) {
         collection.document(userId).delete().await()
+    }
+
+    suspend fun createUsers(users: List<UserDto>) {
+        collection.writeInBatches(users) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteUsers(userIds: List<String>) {
+        collection.writeInBatches(userIds) { delete(collection.requireDocument(it)) }
     }
 }

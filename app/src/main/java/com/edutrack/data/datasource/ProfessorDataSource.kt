@@ -61,14 +61,22 @@ class ProfessorDataSource @Inject constructor(
     }
 
     suspend fun createProfessor(professor: ProfessorDto) {
-        collection.document(professor.id.orEmpty()).set(professor).await()
+        collection.requireDocument(professor.id).set(professor).await()
     }
 
     suspend fun updateProfessor(professor: ProfessorDto) {
-        collection.document(professor.id.orEmpty()).set(professor).await()
+        collection.requireDocument(professor.id).set(professor).await()
     }
 
     suspend fun deleteProfessor(professorId: String) {
         collection.document(professorId).delete().await()
+    }
+
+    suspend fun createProfessors(professors: List<ProfessorDto>) {
+        collection.writeInBatches(professors) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteProfessors(professorIds: List<String>) {
+        collection.writeInBatches(professorIds) { delete(collection.requireDocument(it)) }
     }
 }

@@ -40,4 +40,12 @@ class UserRepositoryImpl @Inject constructor(
     override suspend fun deleteUser(userId: String) {
         userDataSource.deleteUser(userId)
     }
+
+    override suspend fun createUsers(users: List<User>) {
+        userDataSource.createUsers(users.map { it.toDto() })
+    }
+
+    override suspend fun deleteUsers(userIds: List<String>) {
+        userDataSource.deleteUsers(userIds)
+    }
 }

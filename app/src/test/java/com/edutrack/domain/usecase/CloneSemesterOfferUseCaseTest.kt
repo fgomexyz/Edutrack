@@ -60,7 +60,7 @@ class CloneSemesterOfferUseCaseTest {
         assertNotEquals("c-1", cloned[0].id)
         assertNotEquals("c-2", cloned[1].id)
         assertEquals(listOf("CS-101", "CS-102"), cloned.map { it.code })
-        coVerify(exactly = 2) { courseRepository.createCourse(any()) }
+        coVerify(exactly = 1) { courseRepository.createCourses(any()) }
     }
 
     @Test
@@ -92,7 +92,7 @@ class CloneSemesterOfferUseCaseTest {
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is IllegalStateException)
-        coVerify(exactly = 0) { courseRepository.createCourse(any()) }
+        coVerify(exactly = 0) { courseRepository.createCourses(any()) }
     }
 
     @Test

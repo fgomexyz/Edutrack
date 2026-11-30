@@ -48,4 +48,12 @@ class SemesterRepositoryImpl @Inject constructor(
     override suspend fun deleteSemester(semesterId: String) {
         semesterDataSource.deleteSemester(semesterId)
     }
+
+    override suspend fun createSemesters(semesters: List<Semester>) {
+        semesterDataSource.createSemesters(semesters.map { it.toDto() })
+    }
+
+    override suspend fun deleteSemesters(semesterIds: List<String>) {
+        semesterDataSource.deleteSemesters(semesterIds)
+    }
 }

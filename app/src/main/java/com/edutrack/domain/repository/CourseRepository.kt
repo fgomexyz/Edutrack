@@ -10,4 +10,8 @@ interface CourseRepository {
     suspend fun createCourse(course: Course)
     suspend fun updateCourse(course: Course)
     suspend fun deleteCourse(courseId: String)
+
+    suspend fun createCourses(courses: List<Course>)
+
+    suspend fun deleteCourses(courseIds: List<String>)
 }

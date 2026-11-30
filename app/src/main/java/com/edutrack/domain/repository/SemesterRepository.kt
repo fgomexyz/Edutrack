@@ -10,4 +10,8 @@ interface SemesterRepository {
     suspend fun createSemester(semester: Semester)
     suspend fun updateSemester(semester: Semester)
     suspend fun deleteSemester(semesterId: String)
+
+    suspend fun createSemesters(semesters: List<Semester>)
+
+    suspend fun deleteSemesters(semesterIds: List<String>)
 }

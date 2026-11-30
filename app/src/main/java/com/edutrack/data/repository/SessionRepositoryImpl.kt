@@ -48,4 +48,12 @@ class SessionRepositoryImpl @Inject constructor(
     override suspend fun deleteSession(sessionId: String) {
         sessionDataSource.deleteSession(sessionId)
     }
+
+    override suspend fun createSessions(sessions: List<Session>) {
+        sessionDataSource.createSessions(sessions.map { it.toDto() })
+    }
+
+    override suspend fun deleteSessions(sessionIds: List<String>) {
+        sessionDataSource.deleteSessions(sessionIds)
+    }
 }

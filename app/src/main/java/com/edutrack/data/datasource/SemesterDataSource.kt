@@ -67,14 +67,22 @@ class SemesterDataSource @Inject constructor(
     }
 
     suspend fun createSemester(semester: SemesterDto) {
-        collection.document(semester.id.orEmpty()).set(semester).await()
+        collection.requireDocument(semester.id).set(semester).await()
     }
 
     suspend fun updateSemester(semester: SemesterDto) {
-        collection.document(semester.id.orEmpty()).set(semester).await()
+        collection.requireDocument(semester.id).set(semester).await()
     }
 
     suspend fun deleteSemester(semesterId: String) {
         collection.document(semesterId).delete().await()
+    }
+
+    suspend fun createSemesters(semesters: List<SemesterDto>) {
+        collection.writeInBatches(semesters) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteSemesters(semesterIds: List<String>) {
+        collection.writeInBatches(semesterIds) { delete(collection.requireDocument(it)) }
     }
 }

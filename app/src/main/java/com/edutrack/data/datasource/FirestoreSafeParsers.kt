@@ -2,8 +2,12 @@ package com.edutrack.data.datasource
 
 import android.util.Log
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.WriteBatch
+import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.util.Date
 
@@ -80,5 +84,31 @@ internal inline fun <T> QuerySnapshot.mapDocumentsSafely(
             Log.e(tag, "Error deserializing document ${doc.id}", e)
             null
         }
+    }
+}
+
+/**
+ * Resuelve la referencia de un documento sin aceptar IDs vacíos.
+ * `document(id.orEmpty())` apuntaba a una ruta inválida cuando el DTO no tenía ID.
+ */
+internal fun CollectionReference.requireDocument(id: String?): DocumentReference {
+    val resolved = id?.trim()?.takeIf { it.isNotEmpty() }
+        ?: throw IllegalArgumentException("El identificador del documento no puede estar vacío.")
+    return document(resolved)
+}
+
+/**
+ * Ejecuta escrituras múltiples en lotes atómicos. Firestore admite como máximo
+ * 500 operaciones por batch, así que se fragmenta automáticamente.
+ */
+internal suspend fun <T> CollectionReference.writeInBatches(
+    items: List<T>,
+    operation: WriteBatch.(T) -> Unit
+) {
+    if (items.isEmpty()) return
+    items.chunked(500).forEach { chunk ->
+        val batch = firestore.batch()
+        chunk.forEach { batch.operation(it) }
+        batch.commit().await()
     }
 }

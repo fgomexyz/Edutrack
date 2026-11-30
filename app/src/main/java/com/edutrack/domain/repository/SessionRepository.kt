@@ -11,4 +11,8 @@ interface SessionRepository {
     suspend fun createSession(session: Session)
     suspend fun updateSession(session: Session)
     suspend fun deleteSession(sessionId: String)
+
+    suspend fun createSessions(sessions: List<Session>)
+
+    suspend fun deleteSessions(sessionIds: List<String>)
 }

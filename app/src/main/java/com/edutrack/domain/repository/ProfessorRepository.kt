@@ -10,4 +10,8 @@ interface ProfessorRepository {
     suspend fun createProfessor(professor: Professor)
     suspend fun updateProfessor(professor: Professor)
     suspend fun deleteProfessor(professorId: String)
+
+    suspend fun createProfessors(professors: List<Professor>)
+
+    suspend fun deleteProfessors(professorIds: List<String>)
 }

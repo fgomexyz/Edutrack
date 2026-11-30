@@ -219,6 +219,57 @@ class MetricsAndReportsTestBench {
             }
         }
 
+        init {
+            coEvery { semesterRepository.createSemesters(any()) } coAnswers {
+                firstArg<List<Semester>>().forEach { semesterRepository.createSemester(it) }
+            }
+            coEvery { semesterRepository.deleteSemesters(any()) } coAnswers {
+                firstArg<List<String>>().forEach { semesterRepository.deleteSemester(it) }
+            }
+            coEvery { userRepository.createUsers(any()) } coAnswers {
+                firstArg<List<User>>().forEach { userRepository.createUser(it) }
+            }
+            coEvery { userRepository.deleteUsers(any()) } coAnswers {
+                firstArg<List<String>>().forEach { userRepository.deleteUser(it) }
+            }
+            coEvery { professorRepository.createProfessors(any()) } coAnswers {
+                firstArg<List<Professor>>().forEach { professorRepository.createProfessor(it) }
+            }
+            coEvery { professorRepository.deleteProfessors(any()) } coAnswers {
+                firstArg<List<String>>().forEach { professorRepository.deleteProfessor(it) }
+            }
+            coEvery { courseRepository.createCourses(any()) } coAnswers {
+                firstArg<List<Course>>().forEach { courseRepository.createCourse(it) }
+            }
+            coEvery { courseRepository.deleteCourses(any()) } coAnswers {
+                firstArg<List<String>>().forEach { courseRepository.deleteCourse(it) }
+            }
+            coEvery { enrollmentRepository.createEnrollments(any()) } coAnswers {
+                firstArg<List<Enrollment>>().forEach { enrollmentRepository.createEnrollment(it) }
+            }
+            coEvery { enrollmentRepository.deleteEnrollments(any()) } coAnswers {
+                firstArg<List<String>>().forEach { enrollmentRepository.deleteEnrollment(it) }
+            }
+            coEvery { sessionRepository.createSessions(any()) } coAnswers {
+                firstArg<List<Session>>().forEach { sessionRepository.createSession(it) }
+            }
+            coEvery { sessionRepository.deleteSessions(any()) } coAnswers {
+                firstArg<List<String>>().forEach { sessionRepository.deleteSession(it) }
+            }
+            coEvery { attendanceRepository.createAttendances(any()) } coAnswers {
+                firstArg<List<Attendance>>().forEach { attendanceRepository.registerAttendance(it) }
+            }
+            coEvery { attendanceRepository.deleteAttendances(any()) } coAnswers {
+                firstArg<List<String>>().forEach { attendanceRepository.deleteAttendance(it) }
+            }
+            coEvery { justificationRepository.createJustifications(any()) } coAnswers {
+                firstArg<List<Justification>>().forEach { justificationRepository.createJustification(it) }
+            }
+            coEvery { justificationRepository.deleteJustifications(any()) } coAnswers {
+                firstArg<List<String>>().forEach { justificationRepository.deleteJustification(it) }
+            }
+        }
+
         fun generateReportUseCase() = GenerateReportUseCase(
             attendanceRepository = attendanceRepository,
             sessionRepository = sessionRepository,

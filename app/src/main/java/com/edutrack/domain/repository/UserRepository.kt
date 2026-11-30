@@ -10,4 +10,8 @@ interface UserRepository {
     suspend fun createUser(user: User)
     suspend fun updateUser(user: User)
     suspend fun deleteUser(userId: String)
+
+    suspend fun createUsers(users: List<User>)
+
+    suspend fun deleteUsers(userIds: List<String>)
 }

@@ -61,11 +61,11 @@ class StudentDataSource @Inject constructor(
     }
 
     suspend fun createStudent(student: StudentDto) {
-        collection.document(student.id.orEmpty()).set(student).await()
+        collection.requireDocument(student.id).set(student).await()
     }
 
     suspend fun updateStudent(student: StudentDto) {
-        collection.document(student.id.orEmpty()).set(student).await()
+        collection.requireDocument(student.id).set(student).await()
     }
 
     suspend fun deleteStudent(studentId: String) {

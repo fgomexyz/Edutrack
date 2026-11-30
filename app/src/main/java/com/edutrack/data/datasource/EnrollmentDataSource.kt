@@ -77,14 +77,22 @@ class EnrollmentDataSource @Inject constructor(
     }
 
     suspend fun createEnrollment(enrollment: EnrollmentDto) {
-        collection.document(enrollment.id.orEmpty()).set(enrollment).await()
+        collection.requireDocument(enrollment.id).set(enrollment).await()
     }
 
     suspend fun updateEnrollment(enrollment: EnrollmentDto) {
-        collection.document(enrollment.id.orEmpty()).set(enrollment).await()
+        collection.requireDocument(enrollment.id).set(enrollment).await()
     }
 
     suspend fun deleteEnrollment(enrollmentId: String) {
         collection.document(enrollmentId).delete().await()
+    }
+
+    suspend fun createEnrollments(enrollments: List<EnrollmentDto>) {
+        collection.writeInBatches(enrollments) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteEnrollments(enrollmentIds: List<String>) {
+        collection.writeInBatches(enrollmentIds) { delete(collection.requireDocument(it)) }
     }
 }

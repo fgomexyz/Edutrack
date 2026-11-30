@@ -55,18 +55,17 @@ class SeedMetricsTestBenchUseCase @Inject constructor(
             val data = MetricsTestBenchBuilder.build(targetSemesterId = targetSemester.id)
 
             // Semestre histórico cerrado para probar modo solo lectura y comparativas
-            semesterRepository.createSemester(data.closedHistoricalSemester)
+            semesterRepository.createSemesters(listOf(data.closedHistoricalSemester))
 
-            // Usuarios y perfiles docentes de prueba
-            data.users.forEach { userRepository.createUser(it) }
-            data.professors.forEach { professorRepository.createProfessor(it) }
-
-            // Cursos, matrículas, sesiones, asistencias y justificaciones
-            data.courses.forEach { courseRepository.createCourse(it) }
-            data.enrollments.forEach { enrollmentRepository.createEnrollment(it) }
-            data.sessions.forEach { sessionRepository.createSession(it) }
-            data.attendances.forEach { attendanceRepository.registerAttendance(it) }
-            data.justifications.forEach { justificationRepository.createJustification(it) }
+            // Cada colección se escribe en un lote atómico para no dejar un
+            // banco de pruebas a medias si falla alguna escritura.
+            userRepository.createUsers(data.users)
+            professorRepository.createProfessors(data.professors)
+            courseRepository.createCourses(data.courses)
+            enrollmentRepository.createEnrollments(data.enrollments)
+            sessionRepository.createSessions(data.sessions)
+            attendanceRepository.createAttendances(data.attendances)
+            justificationRepository.createJustifications(data.justifications)
 
             val targetCourses = data.courses.filter { it.semesterId == targetSemester.id }
             val targetSessions = data.sessions.filter { it.semesterId == targetSemester.id }

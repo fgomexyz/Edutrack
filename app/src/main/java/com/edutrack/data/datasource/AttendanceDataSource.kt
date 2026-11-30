@@ -91,7 +91,7 @@ class AttendanceDataSource @Inject constructor(
     }
 
     suspend fun registerAttendance(attendance: AttendanceDto) {
-        collection.document(attendance.id.orEmpty()).set(attendance).await()
+        collection.requireDocument(attendance.id).set(attendance).await()
     }
 
     suspend fun updateAttendanceStatus(attendanceId: String, status: String) {
@@ -100,5 +100,13 @@ class AttendanceDataSource @Inject constructor(
 
     suspend fun deleteAttendance(attendanceId: String) {
         collection.document(attendanceId).delete().await()
+    }
+
+    suspend fun createAttendances(attendances: List<AttendanceDto>) {
+        collection.writeInBatches(attendances) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteAttendances(attendanceIds: List<String>) {
+        collection.writeInBatches(attendanceIds) { delete(collection.requireDocument(it)) }
     }
 }

@@ -78,8 +78,12 @@ class CloneSemesterOfferUseCase @Inject constructor(
                     id = UUID.randomUUID().toString(),
                     semesterId = targetSemesterId
                 )
-                courseRepository.createCourse(newCourse)
                 clonedCourses.add(newCourse)
+            }
+
+            // Un único lote atómico: o se clona la oferta completa o no se clona nada.
+            if (clonedCourses.isNotEmpty()) {
+                courseRepository.createCourses(clonedCourses)
             }
 
             Result.success(clonedCourses)

@@ -49,4 +49,12 @@ class AttendanceRepositoryImpl @Inject constructor(
     override suspend fun deleteAttendance(attendanceId: String) {
         attendanceDataSource.deleteAttendance(attendanceId)
     }
+
+    override suspend fun createAttendances(attendances: List<Attendance>) {
+        attendanceDataSource.createAttendances(attendances.map { it.toDto() })
+    }
+
+    override suspend fun deleteAttendances(attendanceIds: List<String>) {
+        attendanceDataSource.deleteAttendances(attendanceIds)
+    }
 }

@@ -10,4 +10,8 @@ interface EnrollmentRepository {
     suspend fun createEnrollment(enrollment: Enrollment)
     suspend fun updateEnrollment(enrollment: Enrollment)
     suspend fun deleteEnrollment(enrollmentId: String)
+
+    suspend fun createEnrollments(enrollments: List<Enrollment>)
+
+    suspend fun deleteEnrollments(enrollmentIds: List<String>)
 }

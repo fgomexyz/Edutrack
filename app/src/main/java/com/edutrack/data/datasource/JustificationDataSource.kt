@@ -62,7 +62,7 @@ class JustificationDataSource @Inject constructor(
     }
 
     suspend fun createJustification(justification: JustificationDto) {
-        collection.document(justification.id.orEmpty()).set(justification).await()
+        collection.requireDocument(justification.id).set(justification).await()
     }
 
     suspend fun updateJustificationStatus(justificationId: String, status: String) {
@@ -71,5 +71,13 @@ class JustificationDataSource @Inject constructor(
 
     suspend fun deleteJustification(justificationId: String) {
         collection.document(justificationId).delete().await()
+    }
+
+    suspend fun createJustifications(justifications: List<JustificationDto>) {
+        collection.writeInBatches(justifications) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteJustifications(justificationIds: List<String>) {
+        collection.writeInBatches(justificationIds) { delete(collection.requireDocument(it)) }
     }
 }

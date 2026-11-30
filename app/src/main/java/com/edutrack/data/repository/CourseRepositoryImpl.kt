@@ -42,4 +42,12 @@ class CourseRepositoryImpl @Inject constructor(
     override suspend fun deleteCourse(courseId: String) {
         courseDataSource.deleteCourse(courseId)
     }
+
+    override suspend fun createCourses(courses: List<Course>) {
+        courseDataSource.createCourses(courses.map { it.toDto() })
+    }
+
+    override suspend fun deleteCourses(courseIds: List<String>) {
+        courseDataSource.deleteCourses(courseIds)
+    }
 }

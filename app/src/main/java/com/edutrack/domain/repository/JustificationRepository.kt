@@ -10,4 +10,8 @@ interface JustificationRepository {
     suspend fun createJustification(justification: Justification)
     suspend fun updateJustificationStatus(justificationId: String, status: JustificationStatus)
     suspend fun deleteJustification(justificationId: String)
+
+    suspend fun createJustifications(justifications: List<Justification>)
+
+    suspend fun deleteJustifications(justificationIds: List<String>)
 }

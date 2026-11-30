@@ -39,4 +39,12 @@ class JustificationRepositoryImpl @Inject constructor(
     override suspend fun deleteJustification(justificationId: String) {
         justificationDataSource.deleteJustification(justificationId)
     }
+
+    override suspend fun createJustifications(justifications: List<Justification>) {
+        justificationDataSource.createJustifications(justifications.map { it.toDto() })
+    }
+
+    override suspend fun deleteJustifications(justificationIds: List<String>) {
+        justificationDataSource.deleteJustifications(justificationIds)
+    }
 }

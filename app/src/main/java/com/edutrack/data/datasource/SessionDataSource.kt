@@ -99,14 +99,22 @@ class SessionDataSource @Inject constructor(
     }
 
     suspend fun createSession(session: SessionDto) {
-        collection.document(session.id.orEmpty()).set(session).await()
+        collection.requireDocument(session.id).set(session).await()
     }
 
     suspend fun updateSession(session: SessionDto) {
-        collection.document(session.id.orEmpty()).set(session).await()
+        collection.requireDocument(session.id).set(session).await()
     }
 
     suspend fun deleteSession(sessionId: String) {
         collection.document(sessionId).delete().await()
+    }
+
+    suspend fun createSessions(sessions: List<SessionDto>) {
+        collection.writeInBatches(sessions) { set(collection.requireDocument(it.id), it) }
+    }
+
+    suspend fun deleteSessions(sessionIds: List<String>) {
+        collection.writeInBatches(sessionIds) { delete(collection.requireDocument(it)) }
     }
 }

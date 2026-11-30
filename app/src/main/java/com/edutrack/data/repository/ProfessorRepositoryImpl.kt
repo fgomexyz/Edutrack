@@ -40,4 +40,12 @@ class ProfessorRepositoryImpl @Inject constructor(
     override suspend fun deleteProfessor(professorId: String) {
         professorDataSource.deleteProfessor(professorId)
     }
+
+    override suspend fun createProfessors(professors: List<Professor>) {
+        professorDataSource.createProfessors(professors.map { it.toDto() })
+    }
+
+    override suspend fun deleteProfessors(professorIds: List<String>) {
+        professorDataSource.deleteProfessors(professorIds)
+    }
 }

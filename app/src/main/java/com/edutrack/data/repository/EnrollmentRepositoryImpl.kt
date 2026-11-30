@@ -44,4 +44,12 @@ class EnrollmentRepositoryImpl @Inject constructor(
     override suspend fun deleteEnrollment(enrollmentId: String) {
         enrollmentDataSource.deleteEnrollment(enrollmentId)
     }
+
+    override suspend fun createEnrollments(enrollments: List<Enrollment>) {
+        enrollmentDataSource.createEnrollments(enrollments.map { it.toDto() })
+    }
+
+    override suspend fun deleteEnrollments(enrollmentIds: List<String>) {
+        enrollmentDataSource.deleteEnrollments(enrollmentIds)
+    }
 }

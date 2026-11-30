@@ -12,4 +12,8 @@ interface AttendanceRepository {
     suspend fun getAttendanceByStudentAndSession(studentId: String, sessionId: String): Attendance?
     fun getAllAttendance(): Flow<List<Attendance>>
     suspend fun deleteAttendance(attendanceId: String)
+
+    suspend fun createAttendances(attendances: List<Attendance>)
+
+    suspend fun deleteAttendances(attendanceIds: List<String>)
 }
