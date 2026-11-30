@@ -3,6 +3,7 @@ package com.edutrack.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edutrack.domain.repository.AttendanceRepository
+import com.edutrack.domain.usecase.GetCurrentLocationUseCase
 import com.edutrack.domain.usecase.RegisterAttendanceUseCase
 import com.edutrack.presentation.state.AttendanceUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -17,7 +18,8 @@ import javax.inject.Inject
 @HiltViewModel
 class AttendanceViewModel @Inject constructor(
     private val attendanceRepository: AttendanceRepository,
-    private val registerAttendanceUseCase: RegisterAttendanceUseCase
+    private val registerAttendanceUseCase: RegisterAttendanceUseCase,
+    private val getCurrentLocationUseCase: GetCurrentLocationUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AttendanceUiState())
@@ -101,6 +103,42 @@ class AttendanceViewModel @Inject constructor(
                         )
                     }
                 }
+            )
+        }
+    }
+
+    /**
+     * Obtiene la ubicación real antes de registrar la asistencia. Si no se puede
+     * resolver, se pasan coordenadas nulas y RegisterAttendanceUseCase decidirá
+     * si la sesión requiere GPS y debe rechazar el registro.
+     */
+    fun registerAttendanceWithLocation(qrCode: String, studentId: String) {
+        viewModelScope.launch {
+            val locationResult = getCurrentLocationUseCase()
+            if (locationResult.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isRegistering = false,
+                        error = "No se pudo obtener la ubicación. Active el GPS e intente de nuevo."
+                    )
+                }
+                return@launch
+            }
+            val coordinates = locationResult.getOrNull()
+            registerAttendance(
+                qrCode = qrCode,
+                studentId = studentId,
+                studentLatitude = coordinates?.latitude,
+                studentLongitude = coordinates?.longitude
+            )
+        }
+    }
+
+    fun reportLocationPermissionDenied() {
+        _uiState.update {
+            it.copy(
+                error = "Se necesita permiso de ubicación para las sesiones con geocerca. " +
+                    "Habilítalo en Ajustes para registrar tu asistencia."
             )
         }
     }

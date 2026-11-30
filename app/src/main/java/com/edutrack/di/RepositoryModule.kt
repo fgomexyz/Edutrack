@@ -5,6 +5,7 @@ import com.edutrack.data.repository.AuthRepositoryImpl
 import com.edutrack.data.repository.CourseRepositoryImpl
 import com.edutrack.data.repository.EnrollmentRepositoryImpl
 import com.edutrack.data.repository.JustificationRepositoryImpl
+import com.edutrack.data.repository.LocationRepositoryImpl
 import com.edutrack.data.repository.ProfessorRepositoryImpl
 import com.edutrack.data.repository.SemesterRepositoryImpl
 import com.edutrack.data.repository.SessionRepositoryImpl
@@ -14,6 +15,7 @@ import com.edutrack.domain.repository.AuthRepository
 import com.edutrack.domain.repository.CourseRepository
 import com.edutrack.domain.repository.EnrollmentRepository
 import com.edutrack.domain.repository.JustificationRepository
+import com.edutrack.domain.repository.LocationRepository
 import com.edutrack.domain.repository.ProfessorRepository
 import com.edutrack.domain.repository.SemesterRepository
 import com.edutrack.domain.repository.SessionRepository
@@ -81,4 +83,10 @@ abstract class RepositoryModule {
     abstract fun bindUserRepository(
         impl: UserRepositoryImpl
     ): UserRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLocationRepository(
+        impl: LocationRepositoryImpl
+    ): LocationRepository
 }

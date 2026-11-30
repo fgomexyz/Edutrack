@@ -475,9 +475,10 @@ fun NewSessionDialog(
     var courseDropdownExpanded by remember { mutableStateOf(false) }
     var durationMinutesText by remember { mutableStateOf("60") }
     var enableGps by remember { mutableStateOf(false) }
-    var latitudeText by remember { mutableStateOf("-12.046374") }
-    var longitudeText by remember { mutableStateOf("-77.042793") }
+    var latitudeText by remember { mutableStateOf("") }
+    var longitudeText by remember { mutableStateOf("") }
     var radiusMetersText by remember { mutableStateOf("50") }
+    var gpsError by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -572,6 +573,10 @@ fun NewSessionDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    gpsError?.let { message ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
                 }
             }
         },
@@ -580,9 +585,21 @@ fun NewSessionDialog(
                 onClick = {
                     val course = selectedCourse ?: return@Button
                     val duration = durationMinutesText.toIntOrNull() ?: 60
+
                     val lat = if (enableGps) latitudeText.toDoubleOrNull() else null
                     val lon = if (enableGps) longitudeText.toDoubleOrNull() else null
-                    val radius = if (enableGps) radiusMetersText.toIntOrNull() else 50
+                    val radius = if (enableGps) radiusMetersText.toIntOrNull() else null
+
+                    if (enableGps && (
+                            lat == null || lon == null || radius == null ||
+                                lat !in -90.0..90.0 || lon !in -180.0..180.0 || radius <= 0
+                        )
+                    ) {
+                        gpsError = "Ingresa latitud (-90 a 90), longitud (-180 a 180) y un radio mayor a 0."
+                        return@Button
+                    }
+
+                    gpsError = null
                     onConfirm(course.id, duration, course.semesterId, lat, lon, radius)
                 },
                 enabled = selectedCourse != null

@@ -1,5 +1,9 @@
 package com.edutrack.presentation.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +58,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
+import androidx.core.app.ActivityCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,11 +86,27 @@ fun StudentScreen(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalLocale.current.platformLocale
+    val context = LocalContext.current
     val attendanceUiState by attendanceViewModel.uiState.collectAsState()
     val justificationUiState by justificationViewModel.uiState.collectAsState()
 
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var isScannerOpen by remember { mutableStateOf(false) }
+    var pendingQr by remember { mutableStateOf<String?>(null) }
+
+    val requestLocationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val qr = pendingQr
+        pendingQr = null
+        if (qr != null) {
+            if (granted) {
+                attendanceViewModel.registerAttendanceWithLocation(qr, currentUser.id)
+            } else {
+                attendanceViewModel.reportLocationPermissionDenied()
+            }
+        }
+    }
 
     var selectedAttendanceForJustify by remember { mutableStateOf<Attendance?>(null) }
     var justificationReason by remember { mutableStateOf("") }
@@ -99,10 +121,16 @@ fun StudentScreen(
         QrCodeScanner(
             onQrScanned = { scannedQr ->
                 isScannerOpen = false
-                attendanceViewModel.registerAttendance(
-                    qrCode = scannedQr,
-                    studentId = currentUser.id
-                )
+                pendingQr = scannedQr
+                val activity = context as? Activity
+                if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                        activity,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    )
+                ) {
+                    attendanceViewModel.reportLocationPermissionDenied()
+                }
+                requestLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             },
             onClose = { isScannerOpen = false }
         )
