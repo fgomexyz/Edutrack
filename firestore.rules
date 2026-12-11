@@ -33,8 +33,12 @@ service cloud.firestore {
       return hasRole('ADMIN');
     }
 
+    function isCoordinator() {
+      return hasRole('COORDINATOR');
+    }
+
     function isManager() {
-      return isAdmin() || hasRole('COORDINATOR');
+      return isAdmin() || isCoordinator();
     }
 
     function isStaff() {
@@ -42,7 +46,7 @@ service cloud.firestore {
     }
 
     function noBench(documentId) {
-      return !documentId.matches('^bench_');
+      return !documentId.matches('^bench_.*');
     }
 
     function managerWrite(documentId) {
@@ -105,7 +109,7 @@ service cloud.firestore {
     }
 
     match /enrollments/{enrollmentId} {
-      allow create, update, delete: if managerWrite(enrollmentId);
+      allow create, update, delete: if isCoordinator() && noBench(enrollmentId);
     }
 
     match /sessions/{sessionId} {

@@ -11,10 +11,9 @@ import com.edutrack.domain.repository.SemesterRepository
 import com.edutrack.domain.repository.SessionRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,8 +68,9 @@ class RegisterAttendanceGpsTest {
             status = SemesterStatus.ACTIVE
         )
 
-        every { sessionRepository.getSessions() } returns flowOf(listOf(session))
-        every { enrollmentRepository.getEnrollmentsByStudent("stu-1") } returns flowOf(listOf(enrollment))
+        coEvery { sessionRepository.getSessionByQrCode("QR-GPS") } returns session
+        coEvery { sessionRepository.getSessionByQrCode(match { it != "QR-GPS" }) } returns null
+        coEvery { enrollmentRepository.getEnrollmentsByStudentOnce("stu-1") } returns listOf(enrollment)
         coEvery { semesterRepository.getSemesterById("sem-1") } returns semester
         coEvery { attendanceRepository.getAttendanceByStudentAndSession(any(), any()) } returns null
 
@@ -93,6 +93,10 @@ class RegisterAttendanceGpsTest {
         )
 
         assertTrue(result.isSuccess)
+        assertEquals(
+            java.util.UUID.nameUUIDFromBytes("sess-gps\u0000stu-1".toByteArray(Charsets.UTF_8)).toString(),
+            result.getOrThrow().id
+        )
         coVerify(exactly = 1) { attendanceRepository.registerAttendance(any()) }
     }
 
@@ -121,6 +125,69 @@ class RegisterAttendanceGpsTest {
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("validación de ubicación GPS") == true)
+        coVerify(exactly = 0) { attendanceRepository.registerAttendance(any()) }
+    }
+
+    @Test
+    fun `falla de consulta de duplicados no permite registrar asistencia`() = runTest {
+        coEvery {
+            attendanceRepository.getAttendanceByStudentAndSession("stu-1", "sess-gps")
+        } throws IllegalStateException("No se pudo consultar la asistencia.")
+
+        val result = useCase(
+            qrCode = "QR-GPS",
+            studentId = "stu-1",
+            studentLatitude = 0.0001,
+            studentLongitude = 0.0,
+            currentTimestamp = 2_000L
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals("No se pudo consultar la asistencia.", result.exceptionOrNull()?.message)
+        coVerify(exactly = 0) { attendanceRepository.registerAttendance(any()) }
+    }
+
+    @Test
+    fun `sesion expirada devuelve mensaje claro aunque updateSession falle por permisos`() = runTest {
+        coEvery {
+            sessionRepository.updateSession(any())
+        } throws IllegalStateException("PERMISSION_DENIED")
+
+        val result = useCase(
+            qrCode = "QR-GPS",
+            studentId = "stu-1",
+            studentLatitude = 0.0001,
+            studentLongitude = 0.0,
+            currentTimestamp = 70_000L
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(
+            "La ventana temporal para el registro de asistencia ha expirado.",
+            result.exceptionOrNull()?.message
+        )
+        coVerify(exactly = 0) { attendanceRepository.registerAttendance(any()) }
+    }
+
+    @Test
+    fun `error de red al consultar sesion no se enmascara como QR invalido`() = runTest {
+        coEvery {
+            sessionRepository.getSessionByQrCode("QR-GPS")
+        } throws IllegalStateException("No se pudo conectar con el servidor para verificar el código QR.")
+
+        val result = useCase(
+            qrCode = "QR-GPS",
+            studentId = "stu-1",
+            studentLatitude = 0.0001,
+            studentLongitude = 0.0,
+            currentTimestamp = 2_000L
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(
+            "No se pudo conectar con el servidor para verificar el código QR.",
+            result.exceptionOrNull()?.message
+        )
         coVerify(exactly = 0) { attendanceRepository.registerAttendance(any()) }
     }
 }

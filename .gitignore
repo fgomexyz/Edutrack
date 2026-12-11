@@ -13,6 +13,11 @@
 # Firebase configuration (contains Google API key; copy google-services.json.example locally)
 app/google-services.json
 
+# Firebase Local Emulator logs, snapshots & node dependencies
+*-debug.log
+/emulator-data/
+/functions/node_modules/
+
 # Local IDE / SDK configuration
 /local.properties
 /.idea/
@@ -23,5 +28,6 @@ app/google-services.json
 .externalNativeBuild/
 /captures/
 
-# OS
+# OS & Office lock files
 .DS_Store
+.~lock.*

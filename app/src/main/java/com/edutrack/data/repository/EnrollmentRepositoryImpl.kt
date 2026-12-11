@@ -27,6 +27,10 @@ class EnrollmentRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getEnrollmentsByStudentOnce(studentId: String): List<Enrollment> {
+        return enrollmentDataSource.getEnrollmentsByStudentOnce(studentId).map { it.toDomain() }
+    }
+
     override fun getEnrollmentsByCourse(courseId: String): Flow<List<Enrollment>> {
         return enrollmentDataSource.getEnrollmentsByCourse(courseId).map { dtoList ->
             dtoList.map { it.toDomain() }

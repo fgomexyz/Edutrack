@@ -20,6 +20,7 @@ import com.edutrack.domain.repository.SessionRepository
 import com.edutrack.domain.usecase.CloneSemesterOfferUseCase
 import com.edutrack.domain.usecase.CreateCourseUseCase
 import com.edutrack.domain.usecase.CreateEnrollmentUseCase
+import com.edutrack.domain.usecase.CreateEnrollmentsBatchUseCase
 import com.edutrack.domain.usecase.CreateSemesterUseCase
 import com.edutrack.domain.usecase.CreateSessionUseCase
 import com.edutrack.domain.usecase.DeleteCourseUseCase
@@ -180,6 +181,7 @@ class SemesterAndFilteringViewModelTest {
         val enrollmentViewModel = EnrollmentViewModel(
             enrollmentRepository = enrollmentRepository,
             createEnrollmentUseCase = CreateEnrollmentUseCase(enrollmentRepository, courseRepository, semesterRepository),
+            createEnrollmentsBatchUseCase = CreateEnrollmentsBatchUseCase(enrollmentRepository, courseRepository, semesterRepository),
             updateEnrollmentUseCase = UpdateEnrollmentUseCase(enrollmentRepository, courseRepository, semesterRepository),
             deleteEnrollmentUseCase = DeleteEnrollmentUseCase(enrollmentRepository, semesterRepository),
             selectedSemesterStore = selectedSemesterStore
@@ -188,7 +190,8 @@ class SemesterAndFilteringViewModelTest {
         val sessionViewModel = SessionViewModel(
             sessionRepository = sessionRepository,
             createSessionUseCase = CreateSessionUseCase(sessionRepository, courseRepository, semesterRepository),
-            selectedSemesterStore = selectedSemesterStore
+            selectedSemesterStore = selectedSemesterStore,
+            getCurrentLocationUseCase = mockk(relaxed = true)
         )
         sessionViewModel.loadSessionsByProfessor("prof-1")
 

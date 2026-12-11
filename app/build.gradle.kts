@@ -42,9 +42,33 @@ android {
     }
 
     buildTypes {
+        debug {
+            val localPropertiesProvider = providers.fileContents(
+                rootProject.layout.projectDirectory.file("local.properties")
+            ).asText.map { content ->
+                content.lineSequence()
+                    .map { it.trim() }
+                    .firstOrNull { it.startsWith("firebaseEmulatorHost=") }
+                    ?.substringAfter("firebaseEmulatorHost=")
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: ""
+            }
+            val useFirebaseEmulators = providers.gradleProperty("useFirebaseEmulators")
+                .map(String::toBoolean)
+                .getOrElse(true)
+            val firebaseEmulatorHost = providers.gradleProperty("firebaseEmulatorHost")
+                .orElse(localPropertiesProvider.map { it.ifEmpty { "10.0.2.2" } })
+                .getOrElse("10.0.2.2")
+
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", useFirebaseEmulators.toString())
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$firebaseEmulatorHost\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            buildConfigField("boolean", "USE_FIREBASE_EMULATORS", "false")
+            buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -119,6 +143,7 @@ dependencies {
     // Firebase (main modules, no -ktx artifacts)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
+    implementation(libs.firebase.functions)
     implementation(libs.firebase.firestore)
 
     // Hardware & Scanner (CameraX, ML Kit, ZXing)
@@ -131,6 +156,7 @@ dependencies {
 
     // Location (GPS validation)
     implementation(libs.play.services.location)
+    implementation(libs.osmdroid.android)
 
     // Excel Export
     implementation(libs.poi)

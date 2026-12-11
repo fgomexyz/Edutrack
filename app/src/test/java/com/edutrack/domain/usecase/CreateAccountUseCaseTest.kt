@@ -90,6 +90,23 @@ class CreateAccountUseCaseTest {
     }
 
     @Test
+    fun `registro normaliza el correo a minusculas para coincidir con Auth`() = runTest {
+        coEvery {
+            authRepository.createAccount("ana.perez@edutrack.edu", "clave123", "Ana Pérez")
+        } returns Result.success("uid-456")
+
+        val result = useCase(" Ana.Perez@EduTrack.EDU ", "clave123", " Ana Pérez ")
+
+        assertTrue(result.isSuccess)
+        assertEquals("ana.perez@edutrack.edu", result.getOrNull()?.email)
+        coVerify(exactly = 1) {
+            userRepository.createUser(
+                match { it.id == "uid-456" && it.email == "ana.perez@edutrack.edu" && it.role == UserRole.STUDENT }
+            )
+        }
+    }
+
+    @Test
     fun `rechaza correo invalido antes de crear cuenta`() = runTest {
         val result = useCase("correo-malo", "clave123", "Ana")
 

@@ -5,7 +5,10 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
@@ -110,5 +113,29 @@ internal suspend fun <T> CollectionReference.writeInBatches(
         val batch = firestore.batch()
         chunk.forEach { batch.operation(it) }
         batch.commit().await()
+    }
+}
+
+/**
+ * Ejecuta una consulta priorizando el servidor para evitar lecturas con caché local obsoleta
+ * entre dispositivos. Si el cliente no tiene conexión (`UNAVAILABLE`), usa la caché local solo
+ * cuando ya contiene documentos; de lo contrario informa el fallo de conectividad.
+ */
+internal suspend fun Query.getServerFirst(
+    fallbackErrorMessage: String = "No se pudo conectar con el servidor de Firestore."
+): QuerySnapshot {
+    return try {
+        get(Source.SERVER).await()
+    } catch (serverError: FirebaseFirestoreException) {
+        if (serverError.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
+            val cached = runCatching { get(Source.CACHE).await() }.getOrNull()
+            if (cached != null && !cached.isEmpty) {
+                cached
+            } else {
+                throw IllegalStateException(fallbackErrorMessage, serverError)
+            }
+        } else {
+            throw serverError
+        }
     }
 }

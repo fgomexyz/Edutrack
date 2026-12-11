@@ -2,28 +2,35 @@ package com.edutrack.presentation.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
@@ -32,6 +39,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -47,8 +56,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,7 +80,9 @@ import com.edutrack.presentation.state.UiState
 import com.edutrack.presentation.ui.components.AdminErrorBanner
 import com.edutrack.presentation.ui.components.semesterStatusVisuals
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
+import java.util.TimeZone
 import java.util.UUID
 import kotlin.math.abs
 
@@ -88,6 +101,7 @@ fun SemesterScreen(
     semesterUiState: SemesterUiState,
     onRetry: () -> Unit,
     onOpenSemesterFromPrevious: (Semester, String?) -> Unit,
+    onUpdateSemester: (Semester) -> Unit,
     onTransitionStatus: (Semester, SemesterStatus) -> Unit,
     onDeleteSemester: (String) -> Unit,
     onNavigateToJustifications: () -> Unit,
@@ -97,6 +111,7 @@ fun SemesterScreen(
     modifier: Modifier = Modifier
 ) {
     var showOpenDialogInternal by remember { mutableStateOf(false) }
+    var editingSemester by remember { mutableStateOf<Semester?>(null) }
     val showOpenDialog = showOpenDialogInternal || showOpenDialogExternal
 
     val dateFormat = SimpleDateFormat("dd/MM/yyyy", LocalLocale.current.platformLocale)
@@ -201,7 +216,10 @@ fun SemesterScreen(
                 Text("No hay semestres registrados.", color = Color.Gray)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 84.dp)
+            ) {
                 items(semesterUiState.semesters, key = { it.id }) { semester ->
                     val progress = semesterUiState.progressBySemester[semester.id]
                         ?: SemesterProgressSummary(semesterId = semester.id)
@@ -210,6 +228,7 @@ fun SemesterScreen(
                         progress = progress,
                         isSelectedGlobal = semesterUiState.currentSemester?.id == semester.id,
                         dateFormat = dateFormat,
+                        onEditSemester = { editingSemester = semester },
                         onTransitionStatus = { newStatus -> onTransitionStatus(semester, newStatus) },
                         onDeleteSemester = { onDeleteSemester(semester.id) },
                         onNavigateToJustifications = onNavigateToJustifications
@@ -219,17 +238,25 @@ fun SemesterScreen(
         }
     }
 
-    if (showOpenDialog) {
+    if (showOpenDialog || editingSemester != null) {
+        val targetToEdit = editingSemester
         OpenSemesterFromPreviousDialog(
             existingSemesters = semesterUiState.semesters,
+            initialSemester = targetToEdit,
             onDismiss = {
                 showOpenDialogInternal = false
+                editingSemester = null
                 onDismissExternalDialog()
             },
-            onConfirm = { newSemester, sourceSemesterId ->
-                onOpenSemesterFromPrevious(newSemester, sourceSemesterId)
-                showOpenDialogInternal = false
-                onDismissExternalDialog()
+            onConfirm = { configuredSemester, sourceSemesterId ->
+                if (targetToEdit == null) {
+                    onOpenSemesterFromPrevious(configuredSemester, sourceSemesterId)
+                    showOpenDialogInternal = false
+                    onDismissExternalDialog()
+                } else {
+                    onUpdateSemester(configuredSemester)
+                    editingSemester = null
+                }
             }
         )
     }
@@ -246,6 +273,7 @@ private fun SemesterProgressCard(
     progress: SemesterProgressSummary,
     isSelectedGlobal: Boolean,
     dateFormat: SimpleDateFormat,
+    onEditSemester: () -> Unit,
     onTransitionStatus: (SemesterStatus) -> Unit,
     onDeleteSemester: () -> Unit,
     onNavigateToJustifications: () -> Unit
@@ -298,19 +326,30 @@ private fun SemesterProgressCard(
                     )
                 }
 
-                IconButton(
-                    onClick = onDeleteSemester,
-                    enabled = semester.status != SemesterStatus.ACTIVE
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Eliminar semestre",
-                        tint = if (semester.status != SemesterStatus.ACTIVE) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            Color.LightGray
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (semester.status != SemesterStatus.CLOSED) {
+                        IconButton(onClick = onEditSemester) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Editar semestre",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
-                    )
+                    }
+                    IconButton(
+                        onClick = onDeleteSemester,
+                        enabled = semester.status != SemesterStatus.ACTIVE
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Eliminar semestre",
+                            tint = if (semester.status != SemesterStatus.ACTIVE) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                Color.LightGray
+                            }
+                        )
+                    }
                 }
             }
 
@@ -448,71 +487,161 @@ private fun SemesterProgressCard(
 }
 
 /**
- * Diálogo modal para **"Aperturar Nuevo Semestre desde Anterior"**.
+ * Diálogo modal para **"Aperturar Nuevo Semestre desde Anterior"** o **editar un semestre existente**.
  *
- * Permite configurar nombre, duración en días, plazo adicional para cierre de actas (`recordsCloseDate`),
- * estado inicial (`PLANNING` o `ACTIVE`) y la opción de clonar la estructura de cursos de un período previo.
+ * Permite ajustar nombre, fecha de inicio, duración en días, plazo adicional para cierre de actas
+ * (`recordsCloseDate`), estado y, al crear un período nuevo, clonar la estructura de cursos de un período previo.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun OpenSemesterFromPreviousDialog(
     existingSemesters: List<Semester>,
+    initialSemester: Semester? = null,
     onDismiss: () -> Unit,
     onConfirm: (Semester, String?) -> Unit
 ) {
-    var name by remember { mutableStateOf("2026-II") }
-    var durationDaysText by remember { mutableStateOf("120") }
-    var recordsGraceDaysText by remember { mutableStateOf("7") }
-    var initialStatus by remember { mutableStateOf(SemesterStatus.PLANNING) }
-    var cloneFromPrevious by remember { mutableStateOf(existingSemesters.isNotEmpty()) }
+    val isEditing = initialSemester != null
+    val dayMs = 24L * 60L * 60L * 1000L
+    val dateFormat = SimpleDateFormat("dd/MM/yyyy", LocalLocale.current.platformLocale)
+
+    val initialDurationDays = initialSemester?.let {
+        ((it.endDate - it.startDate) / dayMs).coerceAtLeast(1L)
+    } ?: 120L
+    val initialGraceDays = initialSemester?.let {
+        ((it.effectiveRecordsCloseDate - it.endDate) / dayMs).coerceAtLeast(0L)
+    } ?: 7L
+
+    var name by remember(initialSemester) { mutableStateOf(initialSemester?.name ?: "2026-II") }
+    var startDateMillis by remember(initialSemester) {
+        mutableLongStateOf(initialSemester?.startDate ?: System.currentTimeMillis())
+    }
+    var durationDaysText by remember(initialSemester) { mutableStateOf(initialDurationDays.toString()) }
+    var recordsGraceDaysText by remember(initialSemester) { mutableStateOf(initialGraceDays.toString()) }
+    var selectedStatus by remember(initialSemester) {
+        mutableStateOf(initialSemester?.status ?: SemesterStatus.PLANNING)
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+
+    var cloneFromPrevious by remember(initialSemester, existingSemesters) {
+        mutableStateOf(!isEditing && existingSemesters.isNotEmpty())
+    }
     var selectedSourceSemester by remember(existingSemesters) {
         mutableStateOf(existingSemesters.firstOrNull())
     }
     var sourceDropdownExpanded by remember { mutableStateOf(false) }
 
+    val parsedDurationDays = durationDaysText.toLongOrNull()?.takeIf { it > 0L }
+    val parsedGraceDays = recordsGraceDaysText.toLongOrNull()?.takeIf { it >= 0L }
+    val previewEndDate = parsedDurationDays?.let { startDateMillis + it * dayMs }
+    val previewRecordsCloseDate = if (previewEndDate != null && parsedGraceDays != null) {
+        previewEndDate + parsedGraceDays * dayMs
+    } else {
+        null
+    }
+
+    val availableStatuses = if (isEditing) {
+        listOf(SemesterStatus.PLANNING, SemesterStatus.ACTIVE, SemesterStatus.CLOSING_RECORDS)
+    } else {
+        listOf(SemesterStatus.PLANNING, SemesterStatus.ACTIVE)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aperturar Semestre Académico") },
+        title = {
+            Text(if (isEditing) "Editar Semestre Académico" else "Aperturar Semestre Académico")
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nombre del Semestre (Ej: 2026-II)") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = dateFormat.format(Date(startDateMillis)),
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Fecha de inicio") },
+                        trailingIcon = {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = "Seleccionar fecha")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showDatePicker = true }
+                    )
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = durationDaysText,
-                        onValueChange = { durationDaysText = it },
+                        onValueChange = { durationDaysText = it.filter(Char::isDigit) },
                         label = { Text("Duración (días)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedTextField(
                         value = recordsGraceDaysText,
-                        onValueChange = { recordsGraceDaysText = it },
+                        onValueChange = { recordsGraceDaysText = it.filter(Char::isDigit) },
                         label = { Text("Actas (+días)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Text("Estado inicial:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = initialStatus == SemesterStatus.PLANNING,
-                        onClick = { initialStatus = SemesterStatus.PLANNING },
-                        label = { Text("Planificación", fontSize = 11.sp) }
+                if (previewEndDate != null && previewRecordsCloseDate != null) {
+                    Text(
+                        text = "Fin: ${dateFormat.format(Date(previewEndDate))} · Cierre actas: ${dateFormat.format(Date(previewRecordsCloseDate))}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    FilterChip(
-                        selected = initialStatus == SemesterStatus.ACTIVE,
-                        onClick = { initialStatus = SemesterStatus.ACTIVE },
-                        label = { Text("Activo", fontSize = 11.sp) }
+                } else {
+                    Text(
+                        text = "Ingresa una duración mayor a 0 días y días de actas válidos.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
 
-                if (existingSemesters.isNotEmpty()) {
+                Text(
+                    text = if (isEditing) "Estado del semestre:" else "Estado inicial:",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    availableStatuses.forEach { statusOption ->
+                        val label = when (statusOption) {
+                            SemesterStatus.PLANNING -> "Planificación"
+                            SemesterStatus.ACTIVE -> "Activo"
+                            SemesterStatus.CLOSING_RECORDS -> "Cierre de Actas"
+                            SemesterStatus.CLOSED -> "Cerrado"
+                        }
+                        FilterChip(
+                            selected = selectedStatus == statusOption,
+                            onClick = { selectedStatus = statusOption },
+                            label = { Text(label, fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                if (!isEditing && existingSemesters.isNotEmpty()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -576,31 +705,84 @@ fun OpenSemesterFromPreviousDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val now = System.currentTimeMillis()
-                    val durationDays = (durationDaysText.toLongOrNull() ?: 120L).coerceAtLeast(1L)
-                    val graceDays = (recordsGraceDaysText.toLongOrNull() ?: 7L).coerceAtLeast(0L)
-                    val dayMs = 24L * 60L * 60L * 1000L
-                    val endDate = now + (durationDays * dayMs)
-                    val recordsCloseDate = endDate + (graceDays * dayMs)
-
-                    val newSemester = Semester(
-                        id = UUID.randomUUID().toString(),
+                    val endDate = previewEndDate ?: return@Button
+                    val recordsCloseDate = previewRecordsCloseDate ?: return@Button
+                    val configuredSemester = Semester(
+                        id = initialSemester?.id ?: UUID.randomUUID().toString(),
                         name = name.trim(),
-                        startDate = now,
+                        startDate = startDateMillis,
                         endDate = endDate,
-                        status = initialStatus,
+                        status = selectedStatus,
                         recordsCloseDate = recordsCloseDate
                     )
-                    val sourceId = if (cloneFromPrevious) selectedSourceSemester?.id else null
-                    onConfirm(newSemester, sourceId)
+                    val sourceId = if (!isEditing && cloneFromPrevious) selectedSourceSemester?.id else null
+                    onConfirm(configuredSemester, sourceId)
                 },
-                enabled = name.isNotBlank() && (!cloneFromPrevious || selectedSourceSemester != null)
+                enabled = name.isNotBlank() &&
+                    previewEndDate != null &&
+                    previewRecordsCloseDate != null &&
+                    (isEditing || !cloneFromPrevious || selectedSourceSemester != null)
             ) {
-                Text("Aperturar")
+                Text(if (isEditing) "Guardar" else "Aperturar")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancelar") }
         }
     )
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = localMillisToUtcPickerMillis(startDateMillis)
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { pickedUtcMillis ->
+                            startDateMillis = utcPickerMillisToLocalStartOfDay(pickedUtcMillis)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Aceptar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancelar") }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+}
+
+private fun localMillisToUtcPickerMillis(localMillis: Long): Long {
+    val localCal = Calendar.getInstance().apply { timeInMillis = localMillis }
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(
+            localCal.get(Calendar.YEAR),
+            localCal.get(Calendar.MONTH),
+            localCal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+    return utcCal.timeInMillis
+}
+
+private fun utcPickerMillisToLocalStartOfDay(utcMillis: Long): Long {
+    val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMillis }
+    val localCal = Calendar.getInstance().apply {
+        clear()
+        set(
+            utcCal.get(Calendar.YEAR),
+            utcCal.get(Calendar.MONTH),
+            utcCal.get(Calendar.DAY_OF_MONTH),
+            0,
+            0,
+            0
+        )
+    }
+    return localCal.timeInMillis
 }

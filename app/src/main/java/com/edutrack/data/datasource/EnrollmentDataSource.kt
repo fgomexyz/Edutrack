@@ -60,6 +60,13 @@ class EnrollmentDataSource @Inject constructor(
         awaitClose { listener.remove() }
     }
 
+    suspend fun getEnrollmentsByStudentOnce(studentId: String): List<EnrollmentDto> {
+        val snapshot = collection
+            .whereEqualTo("studentId", studentId)
+            .getServerFirst("No se pudo conectar con el servidor para verificar tu matrícula.")
+        return snapshot.mapDocumentsSafely("EnrollmentDataSource") { it.toEnrollmentDto() }
+    }
+
     fun getEnrollmentsByCourse(courseId: String): Flow<List<EnrollmentDto>> = callbackFlow {
         val listener = collection.whereEqualTo("courseId", courseId)
             .addSnapshotListener { snapshot, error ->

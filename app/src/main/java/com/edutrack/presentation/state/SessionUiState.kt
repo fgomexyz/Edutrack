@@ -1,5 +1,6 @@
 package com.edutrack.presentation.state
 
+import com.edutrack.domain.model.Coordinates
 import com.edutrack.domain.model.Session
 
 /**
@@ -13,6 +14,9 @@ data class SessionUiState(
     val isHistoricalReadOnly: Boolean = false,
     val isLoading: Boolean = false,
     val isActionLoading: Boolean = false,
+    val currentLocation: Coordinates? = null,
+    val isLocating: Boolean = false,
+    val locationError: String? = null,
     val error: String? = null,
     val userMessage: String? = null
 )

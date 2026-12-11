@@ -18,6 +18,7 @@ import com.edutrack.presentation.ui.screens.StudentScreen
 import com.edutrack.presentation.viewmodel.AttendanceViewModel
 import com.edutrack.presentation.viewmodel.AuthViewModel
 import com.edutrack.presentation.viewmodel.CourseViewModel
+import com.edutrack.presentation.viewmodel.EnrollmentViewModel
 import com.edutrack.presentation.viewmodel.JustificationViewModel
 import com.edutrack.presentation.viewmodel.ReportViewModel
 import com.edutrack.presentation.viewmodel.SemesterViewModel
@@ -127,6 +128,7 @@ fun EduTrackNavHost(
             val user = authUiState.currentUser
             if (user != null) {
                 val courseViewModel: CourseViewModel = hiltViewModel()
+                val enrollmentViewModel: EnrollmentViewModel = hiltViewModel()
                 val semesterViewModel: SemesterViewModel = hiltViewModel()
                 val justificationViewModel: JustificationViewModel = hiltViewModel()
                 val reportViewModel: ReportViewModel = hiltViewModel()
@@ -136,6 +138,7 @@ fun EduTrackNavHost(
                     currentUser = user,
                     authViewModel = authViewModel,
                     courseViewModel = courseViewModel,
+                    enrollmentViewModel = enrollmentViewModel,
                     semesterViewModel = semesterViewModel,
                     justificationViewModel = justificationViewModel,
                     reportViewModel = reportViewModel,

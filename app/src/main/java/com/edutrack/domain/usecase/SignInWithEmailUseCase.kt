@@ -13,7 +13,7 @@ class SignInWithEmailUseCase @Inject constructor(
     )
 
     suspend operator fun invoke(email: String, password: String): Result<User> {
-        val trimmedEmail = email.trim()
+        val trimmedEmail = email.trim().lowercase()
         if (trimmedEmail.isBlank()) {
             return Result.failure(IllegalArgumentException("El correo electrónico no puede estar vacío."))
         }

@@ -76,30 +76,34 @@ class AttendanceDataSource @Inject constructor(
     }
 
     suspend fun getAttendanceByStudentAndSession(studentId: String, sessionId: String): AttendanceDto? {
-        return try {
-            val snapshot = collection
-                .whereEqualTo("studentId", studentId)
-                .whereEqualTo("sessionId", sessionId)
-                .limit(1)
-                .get()
-                .await()
-            snapshot.documents.firstOrNull()?.toAttendanceDto()
-        } catch (e: Exception) {
-            Log.e("AttendanceDataSource", "Error getting attendance for $studentId / $sessionId", e)
-            null
-        }
+        val snapshot = collection
+            .whereEqualTo("studentId", studentId)
+            .whereEqualTo("sessionId", sessionId)
+            .limit(1)
+            .get()
+            .await()
+        return snapshot.documents.firstOrNull()?.toAttendanceDto()
     }
 
     suspend fun registerAttendance(attendance: AttendanceDto) {
-        collection.requireDocument(attendance.id).set(attendance).await()
+        val document = collection.requireDocument(attendance.id)
+        firestore.runTransaction { transaction ->
+            if (transaction.get(document).exists()) {
+                throw IllegalStateException(
+                    "Ya existe un registro de asistencia para esta sesión y este estudiante."
+                )
+            }
+            transaction.set(document, attendance)
+            true
+        }.await()
     }
 
     suspend fun updateAttendanceStatus(attendanceId: String, status: String) {
-        collection.document(attendanceId).update("status", status).await()
+        collection.requireDocument(attendanceId).update("status", status).await()
     }
 
     suspend fun deleteAttendance(attendanceId: String) {
-        collection.document(attendanceId).delete().await()
+        collection.requireDocument(attendanceId).delete().await()
     }
 
     suspend fun createAttendances(attendances: List<AttendanceDto>) {

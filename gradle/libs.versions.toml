@@ -27,6 +27,7 @@ zxing = "3.5.4"
 
 # Location / image / Excel
 playServicesLocation = "21.4.0"
+osmdroid = "6.1.20"
 poi = "5.5.1"
 
 # Testing
@@ -66,6 +67,7 @@ hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.r
 # Firebase (main modules: the -ktx artifacts are gone from BoM 34+)
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
+firebase-functions = { group = "com.google.firebase", name = "firebase-functions" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
 
 # CameraX & ML Kit & ZXing
@@ -78,6 +80,7 @@ zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" 
 
 # Location
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
+osmdroid-android = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
 
 # Excel export (5.5.1 keeps Java 8 bytecode, safer for Android than POI 6)
 poi = { group = "org.apache.poi", name = "poi", version.ref = "poi" }

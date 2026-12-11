@@ -10,6 +10,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,14 +23,31 @@ class LocationDataSource @Inject constructor(
     }
 
     suspend fun getCurrentLocation(): Coordinates? {
-        if (!hasLocationPermission()) return null
+        val fineGranted = hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val coarseGranted = hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+        if (!fineGranted && !coarseGranted) return null
 
         return try {
             val cancellationTokenSource = CancellationTokenSource()
-            val location = fusedLocationClient
-                .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cancellationTokenSource.token)
-                .await()
-            location?.let { Coordinates(it.latitude, it.longitude) }
+            try {
+                // Si el usuario solo concedió ubicación aproximada, pedir alta precisión
+                // haría fallar la petición con SecurityException.
+                val priority = if (fineGranted) {
+                    Priority.PRIORITY_HIGH_ACCURACY
+                } else {
+                    Priority.PRIORITY_BALANCED_POWER_ACCURACY
+                }
+                // No dejamos la UI indefinidamente en "Obteniendo ubicación..."
+                // si el proveedor no responde.
+                val location = withTimeoutOrNull(15_000L) {
+                    fusedLocationClient
+                        .getCurrentLocation(priority, cancellationTokenSource.token)
+                        .await()
+                }
+                location?.let { Coordinates(it.latitude, it.longitude) }
+            } finally {
+                cancellationTokenSource.cancel()
+            }
         } catch (e: SecurityException) {
             null
         } catch (e: Exception) {
@@ -37,15 +55,10 @@ class LocationDataSource @Inject constructor(
         }
     }
 
-    private fun hasLocationPermission(): Boolean {
-        val fineGranted = ContextCompat.checkSelfPermission(
+    private fun hasPermission(permission: String): Boolean {
+        return ContextCompat.checkSelfPermission(
             context,
-            Manifest.permission.ACCESS_FINE_LOCATION
+            permission
         ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        return fineGranted || coarseGranted
     }
 }

@@ -1,8 +1,21 @@
 package com.edutrack.presentation.ui.screens
 
+import android.Manifest
+import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -50,12 +65,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,20 +81,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.edutrack.domain.model.Course
+import com.edutrack.domain.model.Coordinates
 import com.edutrack.domain.model.SemesterStatus
 import com.edutrack.domain.model.Session
 import com.edutrack.domain.model.User
+import com.edutrack.domain.model.UserRole
 import com.edutrack.presentation.ui.components.GlobalSemesterSelector
 import com.edutrack.presentation.ui.components.HistoricalModeBanner
+import com.edutrack.presentation.ui.components.QrCodeGenerator
 import com.edutrack.presentation.ui.components.QrCodeView
 import com.edutrack.presentation.viewmodel.AuthViewModel
 import com.edutrack.presentation.viewmodel.CourseViewModel
 import com.edutrack.presentation.viewmodel.SemesterViewModel
 import com.edutrack.presentation.viewmodel.SessionViewModel
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.delay
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.MapEventsOverlay
+import org.osmdroid.views.overlay.Marker
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Pantalla principal del rol Docente.
@@ -172,12 +213,16 @@ fun ProfessorScreen(
                         session = activeSession,
                         onShowQr = { showQrDialog = true },
                         onShareToken = {
-                            val sendIntent = Intent().apply {
-                                action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, "Código de Asistencia EduTrack: ${activeSession.qrCode}")
-                                type = "text/plain"
+                            try {
+                                shareQrCodeImage(context, activeSession.qrCode)
+                            } catch (error: Exception) {
+                                Log.e("ProfessorScreen", "No se pudo compartir la imagen del QR", error)
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo compartir el código QR.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
-                            context.startActivity(Intent.createChooser(sendIntent, "Compartir Token de Asistencia"))
                         },
                         onCloseSession = { sessionViewModel.closeSession(activeSession) }
                     )
@@ -251,6 +296,12 @@ fun ProfessorScreen(
         NewSessionDialog(
             courses = courseUiState.courses,
             currentProfessorId = currentUser.id,
+            currentLocation = sessionUiState.currentLocation,
+            isLocating = sessionUiState.isLocating,
+            locationError = sessionUiState.locationError,
+            onRequestLocation = { sessionViewModel.loadCurrentLocation() },
+            onLocationPermissionDenied = { sessionViewModel.reportLocationPermissionDenied() },
+            onLocationSettingsDisabled = { sessionViewModel.reportLocationSettingsDisabled() },
             onDismiss = { showNewSessionModal = false },
             onConfirm = { courseId, duration, semesterId, lat, lon, radius ->
                 sessionViewModel.createSession(
@@ -285,8 +336,8 @@ fun ProfessorScreen(
             onDismiss = { showProfileModal = false },
             onSignOut = {
                 showProfileModal = false
-                authViewModel.signOut()
                 onSignOut()
+                authViewModel.signOut()
             }
         )
     }
@@ -468,23 +519,123 @@ fun CourseProfessorCard(
 fun NewSessionDialog(
     courses: List<Course>,
     currentProfessorId: String,
+    currentLocation: Coordinates?,
+    isLocating: Boolean,
+    locationError: String?,
+    onRequestLocation: () -> Unit,
+    onLocationPermissionDenied: () -> Unit,
+    onLocationSettingsDisabled: () -> Unit,
     onDismiss: () -> Unit,
     onConfirm: (courseId: String, duration: Int, semesterId: String, lat: Double?, lon: Double?, radius: Int?) -> Unit
 ) {
+    val context = LocalContext.current
     var selectedCourse by remember { mutableStateOf(courses.firstOrNull()) }
     var courseDropdownExpanded by remember { mutableStateOf(false) }
     var durationMinutesText by remember { mutableStateOf("60") }
-    var enableGps by remember { mutableStateOf(false) }
+    var enableGps by remember { mutableStateOf(true) }
     var latitudeText by remember { mutableStateOf("") }
     var longitudeText by remember { mutableStateOf("") }
     var radiusMetersText by remember { mutableStateOf("50") }
     var gpsError by remember { mutableStateOf<String?>(null) }
+    var showMapPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(currentLocation) {
+        currentLocation?.let { location ->
+            latitudeText = String.format(java.util.Locale.US, "%.6f", location.latitude)
+            longitudeText = String.format(java.util.Locale.US, "%.6f", location.longitude)
+            gpsError = null
+        }
+    }
+
+    val locationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            onRequestLocation()
+        } else {
+            onLocationSettingsDisabled()
+        }
+    }
+
+    val checkLocationSettings: () -> Unit = {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val locationRequest = LocationRequest.Builder(
+            if (fineGranted) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+            10_000L
+        ).build()
+        val settingsRequest = LocationSettingsRequest.Builder()
+            .addLocationRequest(locationRequest)
+            .setAlwaysShow(true)
+            .build()
+
+        LocationServices.getSettingsClient(context)
+            .checkLocationSettings(settingsRequest)
+            .addOnSuccessListener { onRequestLocation() }
+            .addOnFailureListener { error ->
+                if (error is ResolvableApiException) {
+                    locationSettingsLauncher.launch(
+                        IntentSenderRequest.Builder(error.resolution).build()
+                    )
+                } else {
+                    onLocationSettingsDisabled()
+                }
+            }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.values.any { it }) {
+            checkLocationSettings()
+        } else {
+            onLocationPermissionDenied()
+        }
+    }
+
+    val requestOrLoadLocation: () -> Unit = {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted || coarseGranted) {
+            checkLocationSettings()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(enableGps) {
+        if (enableGps) requestOrLoadLocation()
+    }
+
+    val mapLocation = when {
+        latitudeText.toDoubleOrNull() != null && longitudeText.toDoubleOrNull() != null ->
+            Coordinates(latitudeText.toDouble(), longitudeText.toDouble())
+        else -> currentLocation
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nueva Sesión de Asistencia", fontWeight = FontWeight.Bold) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 480.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text("Seleccionar Curso:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(4.dp))
 
@@ -539,7 +690,10 @@ fun NewSessionDialog(
                 ) {
                     Text("Validación GPS del Aula", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Button(
-                        onClick = { enableGps = !enableGps },
+                        onClick = {
+                            enableGps = !enableGps
+                            if (!enableGps) showMapPicker = false
+                        },
                         colors = if (enableGps) ButtonDefaults.buttonColors() else ButtonDefaults.outlinedButtonColors()
                     ) {
                         Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -550,11 +704,43 @@ fun NewSessionDialog(
 
                 if (enableGps) {
                     Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = when {
+                                isLocating -> "Detectando ubicación del profesor..."
+                                currentLocation != null -> "Ubicación detectada"
+                                locationError != null -> locationError
+                                else -> "Se detectará la ubicación del profesor."
+                            },
+                            modifier = Modifier.weight(1f),
+                            color = if (locationError != null) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            fontSize = 12.sp
+                        )
+                        if (isLocating) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            TextButton(onClick = requestOrLoadLocation) {
+                                Text("Actualizar")
+                            }
+                        }
+                    }
+
                     OutlinedTextField(
                         value = latitudeText,
                         onValueChange = { latitudeText = it },
                         label = { Text("Latitud del Aula") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -562,9 +748,31 @@ fun NewSessionDialog(
                         value = longitudeText,
                         onValueChange = { longitudeText = it },
                         label = { Text("Longitud del Aula") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    TextButton(
+                        onClick = { showMapPicker = !showMapPicker },
+                        enabled = mapLocation != null,
+                        modifier = Modifier.align(Alignment.End)
+                    ) {
+                        Text(if (showMapPicker) "Ocultar mapa" else "Ajustar en mapa")
+                    }
+                    if (showMapPicker && mapLocation != null) {
+                        Text(
+                            "Toca el mapa para ajustar la ubicación del aula.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        LocationMapPicker(
+                            location = mapLocation,
+                            onLocationSelected = { selected ->
+                                latitudeText = String.format(java.util.Locale.US, "%.6f", selected.latitude)
+                                longitudeText = String.format(java.util.Locale.US, "%.6f", selected.longitude)
+                            }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(6.dp))
                     OutlinedTextField(
                         value = radiusMetersText,
@@ -576,6 +784,24 @@ fun NewSessionDialog(
                     gpsError?.let { message ->
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(text = message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    }
+                    if (
+                        locationError?.contains("permiso", ignoreCase = true) == true ||
+                        locationError?.contains("concede", ignoreCase = true) == true
+                    ) {
+                        TextButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Abrir permisos")
+                        }
                     }
                 }
             }
@@ -612,6 +838,84 @@ fun NewSessionDialog(
                 Text("Cancelar")
             }
         }
+    )
+}
+
+@Composable
+private fun LocationMapPicker(
+    location: Coordinates,
+    onLocationSelected: (Coordinates) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnLocationSelected by rememberUpdatedState(onLocationSelected)
+    val mapView = remember(context) {
+        Configuration.getInstance().userAgentValue = context.packageName
+        MapView(context).apply {
+            setTileSource(TileSourceFactory.MAPNIK)
+            setMultiTouchControls(true)
+            overlays.add(CopyrightOverlay(context))
+        }
+    }
+    val marker = remember(mapView) {
+        Marker(mapView).apply {
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+            title = "Ubicación del aula"
+        }
+    }
+    val mapEvents = remember(mapView) {
+        MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(point: GeoPoint): Boolean {
+                latestOnLocationSelected(
+                    Coordinates(
+                        latitude = point.latitude,
+                        longitude = point.longitude
+                    )
+                )
+                return true
+            }
+
+            override fun longPressHelper(point: GeoPoint): Boolean = false
+        })
+    }
+
+    LaunchedEffect(mapView) {
+        mapView.overlays.add(mapEvents)
+        mapView.overlays.add(marker)
+    }
+
+    LaunchedEffect(location) {
+        val point = GeoPoint(location.latitude, location.longitude)
+        mapView.controller.setZoom(17.0)
+        mapView.controller.setCenter(point)
+        marker.position = point
+        mapView.invalidate()
+    }
+
+    DisposableEffect(mapView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            mapView.onResume()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            mapView.onPause()
+            mapView.onDetach()
+        }
+    }
+
+    AndroidView(
+        factory = { mapView },
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(220.dp)
     )
 }
 
@@ -661,14 +965,18 @@ fun ProfileDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Mi Perfil Docente", fontWeight = FontWeight.Bold) },
+        title = { Text("Mi Perfil", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text("Nombre: ${user.name}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text("Email: ${user.email}", fontSize = 13.sp)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Rol: ${user.role.name}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "Rol: ${user.role.displayName()}",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         },
         confirmButton = {
@@ -685,4 +993,42 @@ fun ProfileDialog(
             }
         }
     )
+}
+
+private fun UserRole.displayName(): String = when (this) {
+    UserRole.STUDENT -> "Estudiante"
+    UserRole.PROFESSOR -> "Docente"
+    UserRole.COORDINATOR -> "Coordinador"
+    UserRole.ADMIN -> "Administrador"
+}
+
+private fun shareQrCodeImage(context: android.content.Context, content: String) {
+    val bitmap = QrCodeGenerator.generateQrBitmap(content, 768)
+        ?: throw IllegalStateException("No se pudo generar la imagen del código QR.")
+    val imageFile = File.createTempFile("edutrack_qr_", ".png", context.cacheDir)
+    try {
+        FileOutputStream(imageFile).use { output ->
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                throw IllegalStateException("No se pudo guardar la imagen del código QR.")
+            }
+        }
+    } catch (error: Exception) {
+        imageFile.delete()
+        throw error
+    } finally {
+        bitmap.recycle()
+    }
+
+    val imageUri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        imageFile
+    )
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "image/png"
+        putExtra(Intent.EXTRA_STREAM, imageUri)
+        clipData = ClipData.newUri(context.contentResolver, "Código QR de EduTrack", imageUri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Compartir código QR"))
 }

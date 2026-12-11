@@ -83,6 +83,16 @@ class SessionDataSource @Inject constructor(
         awaitClose { listener.remove() }
     }
 
+    suspend fun getSessionByQrCode(qrCode: String): SessionDto? {
+        val trimmedQr = qrCode.trim()
+        if (trimmedQr.isEmpty()) return null
+        val snapshot = collection
+            .whereEqualTo("qrCode", trimmedQr)
+            .limit(1)
+            .getServerFirst("No se pudo conectar con el servidor para verificar el código QR.")
+        return snapshot.documents.firstOrNull()?.toSessionDto()
+    }
+
     suspend fun getActiveSession(courseId: String): SessionDto? {
         return try {
             val snapshot = collection

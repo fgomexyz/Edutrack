@@ -2,6 +2,7 @@ package com.edutrack.domain.usecase
 
 import com.edutrack.domain.model.Enrollment
 import com.edutrack.domain.model.SemesterStatus
+import com.edutrack.domain.model.UserRole
 import com.edutrack.domain.repository.CourseRepository
 import com.edutrack.domain.repository.EnrollmentRepository
 import com.edutrack.domain.repository.SemesterRepository
@@ -20,7 +21,15 @@ class UpdateEnrollmentUseCase @Inject constructor(
     /**
      * Valida las entidades referenciadas y verifica que el semestre no esté cerrado antes de actualizar.
      */
-    suspend operator fun invoke(enrollment: Enrollment): Result<Unit> {
+    suspend operator fun invoke(
+        enrollment: Enrollment,
+        actorRole: UserRole = UserRole.COORDINATOR
+    ): Result<Unit> {
+        if (actorRole != UserRole.COORDINATOR) {
+            return Result.failure(
+                IllegalStateException("Solo el coordinador académico puede modificar matrículas de estudiantes.")
+            )
+        }
         if (enrollment.id.isBlank()) {
             return Result.failure(IllegalArgumentException("El identificador de la matrícula no es válido."))
         }

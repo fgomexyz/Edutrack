@@ -2,8 +2,13 @@ package com.edutrack.presentation.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Warning
@@ -60,13 +66,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
-import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.edutrack.domain.model.Attendance
 import com.edutrack.domain.model.AttendanceStatus
+import com.edutrack.domain.model.Coordinates
 import com.edutrack.domain.model.User
+import com.google.android.gms.common.api.ResolvableApiException
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.LocationSettingsRequest
+import com.google.android.gms.location.Priority
 import com.edutrack.presentation.ui.components.AttendanceStatusBadge
 import com.edutrack.presentation.ui.components.QrCodeScanner
 import com.edutrack.presentation.viewmodel.AttendanceViewModel
@@ -74,6 +86,7 @@ import com.edutrack.presentation.viewmodel.AuthViewModel
 import com.edutrack.presentation.viewmodel.JustificationViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,17 +107,104 @@ fun StudentScreen(
     var isScannerOpen by remember { mutableStateOf(false) }
     var pendingQr by remember { mutableStateOf<String?>(null) }
 
+    val continueAfterLocationSettings: () -> Unit = {
+        val qr = pendingQr
+        if (qr != null) {
+            pendingQr = null
+            attendanceViewModel.registerAttendanceWithLocation(qr, currentUser.id)
+        } else {
+            attendanceViewModel.loadCurrentLocation()
+        }
+    }
+
+    val locationSettingsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            continueAfterLocationSettings()
+        } else {
+            pendingQr = null
+            attendanceViewModel.reportLocationSettingsDisabled()
+        }
+    }
+
+    val checkLocationSettings: () -> Unit = {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val locationRequest = LocationRequest.Builder(
+            if (fineGranted) {
+                Priority.PRIORITY_HIGH_ACCURACY
+            } else {
+                Priority.PRIORITY_BALANCED_POWER_ACCURACY
+            },
+            10_000L
+        ).build()
+        val settingsRequest = LocationSettingsRequest.Builder()
+            .addLocationRequest(locationRequest)
+            .setAlwaysShow(true)
+            .build()
+
+        LocationServices.getSettingsClient(context)
+            .checkLocationSettings(settingsRequest)
+            .addOnSuccessListener {
+                continueAfterLocationSettings()
+            }
+            .addOnFailureListener { error ->
+                if (error is ResolvableApiException) {
+                    locationSettingsLauncher.launch(
+                        IntentSenderRequest.Builder(error.resolution).build()
+                    )
+                } else {
+                    pendingQr = null
+                    attendanceViewModel.reportLocationSettingsDisabled()
+                }
+            }
+    }
+
     val requestLocationPermission = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
         val qr = pendingQr
-        pendingQr = null
         if (qr != null) {
-            if (granted) {
-                attendanceViewModel.registerAttendanceWithLocation(qr, currentUser.id)
+            if (granted.values.any { it }) {
+                checkLocationSettings()
             } else {
+                pendingQr = null
                 attendanceViewModel.reportLocationPermissionDenied()
             }
+        }
+    }
+
+    val autoLocationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        if (granted.values.any { it }) {
+            checkLocationSettings()
+        } else {
+            attendanceViewModel.reportLocationPermissionDenied()
+        }
+    }
+
+    val requestOrLoadLocation: () -> Unit = {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (fineGranted || coarseGranted) {
+            checkLocationSettings()
+        } else {
+            autoLocationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
     }
 
@@ -117,20 +217,48 @@ fun StudentScreen(
         justificationViewModel.loadJustificationsByStudent(currentUser.id)
     }
 
+    LaunchedEffect(pendingQr) {
+        val qr = pendingQr ?: return@LaunchedEffect
+        attendanceViewModel.requiresLocationForQr(qr).fold(
+            onSuccess = { locationRequired ->
+                if (locationRequired) {
+                    val fineGranted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.ACCESS_FINE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+                    val coarseGranted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (fineGranted || coarseGranted) {
+                        checkLocationSettings()
+                    } else {
+                        requestLocationPermission.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    }
+                } else {
+                    pendingQr = null
+                    attendanceViewModel.registerAttendance(qr, currentUser.id)
+                }
+            },
+            onFailure = { error ->
+                pendingQr = null
+                attendanceViewModel.reportAttendanceError(
+                    error.message ?: "No se pudo verificar la sesión del código QR."
+                )
+            }
+        )
+    }
+
     if (isScannerOpen) {
         QrCodeScanner(
             onQrScanned = { scannedQr ->
                 isScannerOpen = false
                 pendingQr = scannedQr
-                val activity = context as? Activity
-                if (activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
-                        activity,
-                        Manifest.permission.ACCESS_FINE_LOCATION
-                    )
-                ) {
-                    attendanceViewModel.reportLocationPermissionDenied()
-                }
-                requestLocationPermission.launch(Manifest.permission.ACCESS_FINE_LOCATION)
             },
             onClose = { isScannerOpen = false }
         )
@@ -160,7 +288,9 @@ fun StudentScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { isScannerOpen = true },
+                onClick = {
+                    if (!attendanceUiState.isRegistering) isScannerOpen = true
+                },
                 containerColor = MaterialTheme.colorScheme.primary
             ) {
                 Row(
@@ -192,6 +322,44 @@ fun StudentScreen(
                     text = { Text("Estadísticas") },
                     icon = { Icon(Icons.Default.Assessment, contentDescription = null) }
                 )
+            }
+
+            LocationStatusCard(
+                location = attendanceUiState.currentLocation,
+                isLoading = attendanceUiState.isLocating,
+                error = attendanceUiState.locationError,
+                locale = locale,
+                onRequestLocation = requestOrLoadLocation,
+                onOpenSettings = {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(intent)
+                }
+            )
+
+            AnimatedVisibility(visible = attendanceUiState.isRegistering) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            if (attendanceUiState.isLocating) {
+                                "Obteniendo ubicación para validar la geocerca..."
+                            } else {
+                                "Verificando el QR y registrando la asistencia..."
+                            },
+                            fontSize = 13.sp
+                        )
+                    }
+                }
             }
 
             // Notificaciones de error o éxito
@@ -461,10 +629,73 @@ fun StudentScreen(
             onDismiss = { showProfileModal = false },
             onSignOut = {
                 showProfileModal = false
-                authViewModel.signOut()
                 onSignOut()
+                authViewModel.signOut()
             }
         )
+    }
+}
+
+@Composable
+private fun LocationStatusCard(
+    location: Coordinates?,
+    isLoading: Boolean,
+    error: String?,
+    locale: Locale,
+    onRequestLocation: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val containerColor = when {
+        error != null -> MaterialTheme.colorScheme.errorContainer
+        location != null -> Color(0xFFE8F5E9)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.LocationOn, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Ubicación GPS", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Spacer(Modifier.height(2.dp))
+                when {
+                    isLoading -> Text("Obteniendo ubicación...", fontSize = 12.sp)
+                    error != null -> Text(error, fontSize = 12.sp)
+                    location != null -> Text(
+                        "Lat ${String.format(locale, "%.6f", location.latitude)} · " +
+                            "Lon ${String.format(locale, "%.6f", location.longitude)}",
+                        fontSize = 12.sp
+                    )
+                    else -> Text("Sin ubicación disponible.", fontSize = 12.sp)
+                }
+            }
+            if (!isLoading) {
+                TextButton(onClick = onRequestLocation) {
+                    Text(if (location == null) "Activar" else "Actualizar")
+                }
+            }
+        }
+        if (error != null && !isLoading) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onOpenSettings) {
+                    Text("Abrir ajustes")
+                }
+            }
+        }
     }
 }
 

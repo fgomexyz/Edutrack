@@ -1,0 +1,142 @@
+rules_version = '2';
+
+/**
+ * EduTrack — reglas de seguridad para el Emulador Local de Firestore.
+ *
+ * Mantiene todas las validaciones de rol y propiedad de producción, pero permite
+ * que ADMIN/COORDINATOR siembren y limpien el Banco de Pruebas (`bench_*`)
+ * desde la build debug para probar reportes, métricas y exportaciones.
+ */
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    function roleOf(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role;
+    }
+
+    function hasRole(role) {
+      return signedIn() && roleOf(uid()) == role;
+    }
+
+    function isAdmin() {
+      return hasRole('ADMIN');
+    }
+
+    function isCoordinator() {
+      return hasRole('COORDINATOR');
+    }
+
+    function isManager() {
+      return isAdmin() || isCoordinator();
+    }
+
+    function isStaff() {
+      return isManager() || hasRole('PROFESSOR');
+    }
+
+    function isBench(documentId) {
+      return documentId.matches('^bench_.*');
+    }
+
+    function noBench(documentId) {
+      return !isBench(documentId);
+    }
+
+    function managerWrite(documentId) {
+      return isManager() && (noBench(documentId) || isBench(documentId));
+    }
+
+    function staffWrite(documentId) {
+      return (isStaff() && noBench(documentId)) || (isManager() && isBench(documentId));
+    }
+
+    match /{document=**} {
+      allow read: if signedIn();
+    }
+
+    match /users/{userId} {
+      allow create: if (isManager() && isBench(userId)) || (
+        signedIn()
+        && noBench(userId)
+        && userId == uid()
+        && request.resource.data.keys().hasOnly([
+             'id', 'name', 'email', 'role', 'profilePictureUrl'
+           ])
+        && request.resource.data.id == uid()
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.name is string
+        && request.resource.data.role == 'STUDENT'
+      );
+
+      allow update: if (isManager() && isBench(userId)) || (noBench(userId) && (
+        (userId == uid()
+         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'profilePictureUrl'
+            ]))
+        ||
+        (isManager()
+         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'email', 'role', 'profilePictureUrl'
+            ]))
+      ));
+
+      allow delete: if (isManager() && isBench(userId))
+                    || (noBench(userId) && (isManager() || (signedIn() && userId == uid())));
+    }
+
+    match /semesters/{semesterId} {
+      allow create, update, delete: if managerWrite(semesterId);
+    }
+
+    match /courses/{courseId} {
+      allow create, update, delete: if managerWrite(courseId);
+    }
+
+    match /professors/{professorId} {
+      allow create, update, delete: if managerWrite(professorId);
+    }
+
+    match /students/{studentId} {
+      allow create, update, delete: if managerWrite(studentId);
+    }
+
+    match /enrollments/{enrollmentId} {
+      allow create, update, delete: if (isCoordinator() && noBench(enrollmentId))
+                                    || (isManager() && isBench(enrollmentId));
+    }
+
+    match /sessions/{sessionId} {
+      allow create, update, delete: if staffWrite(sessionId);
+    }
+
+    match /attendance/{attendanceId} {
+      allow create: if (isManager() && isBench(attendanceId)) || (
+        signedIn()
+        && noBench(attendanceId)
+        && request.resource.data.studentId == uid()
+        && request.resource.data.status in ['PRESENT', 'LATE']
+      );
+
+      allow update, delete: if staffWrite(attendanceId);
+    }
+
+    match /justifications/{justificationId} {
+      allow create: if (isManager() && isBench(justificationId)) || (
+        signedIn()
+        && noBench(justificationId)
+        && request.resource.data.studentId == uid()
+        && request.resource.data.status == 'PENDING'
+      );
+
+      allow update, delete: if staffWrite(justificationId);
+    }
+  }
+}

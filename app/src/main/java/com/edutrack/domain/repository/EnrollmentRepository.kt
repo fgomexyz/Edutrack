@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 interface EnrollmentRepository {
     fun getEnrollments(): Flow<List<Enrollment>>
     fun getEnrollmentsByStudent(studentId: String): Flow<List<Enrollment>>
+    suspend fun getEnrollmentsByStudentOnce(studentId: String): List<Enrollment>
     fun getEnrollmentsByCourse(courseId: String): Flow<List<Enrollment>>
     suspend fun createEnrollment(enrollment: Enrollment)
     suspend fun updateEnrollment(enrollment: Enrollment)

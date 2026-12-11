@@ -3,6 +3,7 @@ package com.edutrack.domain.usecase
 import com.edutrack.domain.model.Enrollment
 import com.edutrack.domain.model.EnrollmentStatus
 import com.edutrack.domain.model.SemesterStatus
+import com.edutrack.domain.model.UserRole
 import com.edutrack.domain.repository.CourseRepository
 import com.edutrack.domain.repository.EnrollmentRepository
 import com.edutrack.domain.repository.SemesterRepository
@@ -23,7 +24,15 @@ class CreateEnrollmentUseCase @Inject constructor(
     /**
      * Valida la elegibilidad de la matrícula y la persiste en el repositorio.
      */
-    suspend operator fun invoke(enrollment: Enrollment): Result<Unit> {
+    suspend operator fun invoke(
+        enrollment: Enrollment,
+        actorRole: UserRole = UserRole.COORDINATOR
+    ): Result<Unit> {
+        if (actorRole != UserRole.COORDINATOR) {
+            return Result.failure(
+                IllegalStateException("Solo el coordinador académico puede matricular estudiantes en los cursos.")
+            )
+        }
         if (enrollment.studentId.isBlank()) {
             return Result.failure(IllegalArgumentException("El identificador del estudiante no puede estar vacío."))
         }

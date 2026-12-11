@@ -20,7 +20,7 @@ class CreateAccountUseCase @Inject constructor(
         password: String,
         displayName: String
     ): Result<User> {
-        val trimmedEmail = email.trim()
+        val trimmedEmail = email.trim().lowercase()
         val trimmedName = displayName.trim()
 
         if (trimmedEmail.isBlank()) {

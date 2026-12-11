@@ -126,6 +126,26 @@ class ClosedSemesterIntegrityTest {
     }
 
     @Test
+    fun `CreateEnrollment, UpdateEnrollment y DeleteEnrollment solo permiten a COORDINATOR`() = runTest {
+        val activeEnrollment = sampleEnrollment.copy(semesterId = "sem-closing")
+        every { enrollmentRepository.getEnrollments() } returns flowOf(listOf(activeEnrollment))
+        every { enrollmentRepository.getEnrollmentsByStudent("stu-1") } returns flowOf(emptyList())
+
+        val createUseCase = CreateEnrollmentUseCase(enrollmentRepository, courseRepository, semesterRepository)
+        val updateUseCase = UpdateEnrollmentUseCase(enrollmentRepository, courseRepository, semesterRepository)
+        val deleteUseCase = DeleteEnrollmentUseCase(enrollmentRepository, semesterRepository)
+
+        assertTrue(createUseCase(activeEnrollment, UserRole.ADMIN).isFailure)
+        assertTrue(updateUseCase(activeEnrollment, UserRole.ADMIN).isFailure)
+        assertTrue(deleteUseCase(activeEnrollment.id, UserRole.ADMIN).isFailure)
+        assertTrue(createUseCase(activeEnrollment, UserRole.STUDENT).isFailure)
+
+        assertTrue(createUseCase(activeEnrollment, UserRole.COORDINATOR).isSuccess)
+        assertTrue(updateUseCase(activeEnrollment.copy(status = EnrollmentStatus.WITHDRAWN), UserRole.COORDINATOR).isSuccess)
+        assertTrue(deleteUseCase(activeEnrollment.id, UserRole.COORDINATOR).isSuccess)
+    }
+
+    @Test
     fun `CreateSessionUseCase bloquea abrir sesiones en semestre CLOSED`() = runTest {
         val useCase = CreateSessionUseCase(sessionRepository, courseRepository, semesterRepository)
         val result = useCase(
@@ -152,6 +172,7 @@ class ClosedSemesterIntegrityTest {
             qrCode = "QR-VALID-123",
             isActive = true
         )
+        coEvery { sessionRepository.getSessionByQrCode("QR-VALID-123") } returns session
         every { sessionRepository.getSessions() } returns flowOf(listOf(session))
 
         val useCase = RegisterAttendanceUseCase(

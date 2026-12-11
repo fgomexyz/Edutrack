@@ -1,6 +1,6 @@
 {
   "name": "edutrack-functions",
-  "description": "Cloud Functions de EduTrack: bootstrap del primer ADMIN",
+  "description": "Cloud Functions de EduTrack: usuarios administrados y bootstrap del primer ADMIN",
   "private": true,
   "engines": {
     "node": "20"

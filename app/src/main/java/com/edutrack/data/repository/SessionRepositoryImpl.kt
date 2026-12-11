@@ -33,6 +33,10 @@ class SessionRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun getSessionByQrCode(qrCode: String): Session? {
+        return sessionDataSource.getSessionByQrCode(qrCode)?.toDomain()
+    }
+
     override suspend fun getActiveSession(courseId: String): Session? {
         return sessionDataSource.getActiveSession(courseId)?.toDomain()
     }

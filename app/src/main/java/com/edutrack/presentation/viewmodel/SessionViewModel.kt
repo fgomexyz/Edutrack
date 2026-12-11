@@ -2,6 +2,7 @@ package com.edutrack.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.edutrack.domain.usecase.GetCurrentLocationUseCase
 import com.edutrack.domain.model.SemesterStatus
 import com.edutrack.domain.model.Session
 import com.edutrack.domain.repository.SessionRepository
@@ -28,13 +29,63 @@ import javax.inject.Inject
 class SessionViewModel @Inject constructor(
     private val sessionRepository: SessionRepository,
     private val createSessionUseCase: CreateSessionUseCase,
-    private val selectedSemesterStore: SelectedSemesterStore
+    private val selectedSemesterStore: SelectedSemesterStore,
+    private val getCurrentLocationUseCase: GetCurrentLocationUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SessionUiState())
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+
+    fun loadCurrentLocation() {
+        if (_uiState.value.isLocating) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLocating = true, locationError = null) }
+            getCurrentLocationUseCase().fold(
+                onSuccess = { coordinates ->
+                    _uiState.update {
+                        it.copy(
+                            currentLocation = coordinates,
+                            isLocating = false,
+                            locationError = if (coordinates == null) {
+                                "No se pudo obtener la ubicación. Verifica el GPS y los permisos."
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            currentLocation = null,
+                            isLocating = false,
+                            locationError = error.message ?: "No se pudo obtener la ubicación."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun reportLocationPermissionDenied() {
+        _uiState.update {
+            it.copy(
+                isLocating = false,
+                locationError = "Concede el permiso de ubicación para detectar el aula."
+            )
+        }
+    }
+
+    fun reportLocationSettingsDisabled() {
+        _uiState.update {
+            it.copy(
+                isLocating = false,
+                locationError = "Activa los servicios de ubicación del dispositivo."
+            )
+        }
+    }
 
     fun loadSessionsByCourse(courseId: String) {
         observeFilteredSessions(

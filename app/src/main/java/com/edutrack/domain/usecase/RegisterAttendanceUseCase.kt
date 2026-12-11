@@ -8,7 +8,6 @@ import com.edutrack.domain.repository.AttendanceRepository
 import com.edutrack.domain.repository.EnrollmentRepository
 import com.edutrack.domain.repository.SemesterRepository
 import com.edutrack.domain.repository.SessionRepository
-import kotlinx.coroutines.flow.first
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.atan2
@@ -50,12 +49,14 @@ class RegisterAttendanceUseCase @Inject constructor(
             return Result.failure(IllegalArgumentException("El identificador del estudiante no puede estar vacío."))
         }
 
-        // Regla 1: Que el código QR sea válido y corresponda a una sesión real
-        val allSessions = sessionRepository.getSessions().first()
-        val session = allSessions.find { it.qrCode == trimmedQr }
-            ?: return Result.failure(
-                IllegalStateException("Código QR inválido: no corresponde a ninguna sesión académica registrada.")
-            )
+        // Regla 1: Que el código QR sea válido y corresponda a una sesión real (consulta directa al servidor)
+        val session = try {
+            sessionRepository.getSessionByQrCode(trimmedQr)
+        } catch (error: Exception) {
+            return Result.failure(error)
+        } ?: return Result.failure(
+            IllegalStateException("Código QR inválido: no corresponde a ninguna sesión académica registrada.")
+        )
 
         // Regla de integridad histórica: el semestre de la sesión no debe estar cerrado
         val semester = semesterRepository.getSemesterById(session.semesterId)
@@ -79,15 +80,20 @@ class RegisterAttendanceUseCase @Inject constructor(
         }
 
         if (currentTimestamp > session.endTime) {
-            // Se actualiza el estado de la sesión si su ventana expiró
-            sessionRepository.updateSession(session.copy(isActive = false))
+            // Se intenta cerrar la sesión si expiró, pero un estudiante no tiene permiso
+            // en Firestore para escribir `sessions`, por lo que no debe tapar el mensaje real.
+            runCatching { sessionRepository.updateSession(session.copy(isActive = false)) }
             return Result.failure(
                 IllegalStateException("La ventana temporal para el registro de asistencia ha expirado.")
             )
         }
 
         // Regla 3: Que el estudiante esté formalmente matriculado en el curso
-        val studentEnrollments = enrollmentRepository.getEnrollmentsByStudent(trimmedStudentId).first()
+        val studentEnrollments = try {
+            enrollmentRepository.getEnrollmentsByStudentOnce(trimmedStudentId)
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
         val isEnrolled = studentEnrollments.any {
             it.courseId == session.courseId && it.status == EnrollmentStatus.ACTIVE
         }
@@ -98,10 +104,14 @@ class RegisterAttendanceUseCase @Inject constructor(
         }
 
         // Regla 4: Que NO exista un registro previo de asistencia para ese estudiante en esa sesión
-        val existingAttendance = attendanceRepository.getAttendanceByStudentAndSession(
-            studentId = trimmedStudentId,
-            sessionId = session.id
-        )
+        val existingAttendance = try {
+            attendanceRepository.getAttendanceByStudentAndSession(
+                studentId = trimmedStudentId,
+                sessionId = session.id
+            )
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
         if (existingAttendance != null) {
             return Result.failure(
                 IllegalStateException("Ya existe un registro previo de asistencia para este estudiante en esta sesión.")
@@ -139,7 +149,9 @@ class RegisterAttendanceUseCase @Inject constructor(
         }
 
         val attendance = Attendance(
-            id = UUID.randomUUID().toString(),
+            id = UUID.nameUUIDFromBytes(
+                "${session.id}\u0000$trimmedStudentId".toByteArray(Charsets.UTF_8)
+            ).toString(),
             sessionId = session.id,
             studentId = trimmedStudentId,
             timestamp = currentTimestamp,

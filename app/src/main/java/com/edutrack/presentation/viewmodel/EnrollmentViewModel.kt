@@ -3,8 +3,10 @@ package com.edutrack.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edutrack.domain.model.Enrollment
+import com.edutrack.domain.model.UserRole
 import com.edutrack.domain.repository.EnrollmentRepository
 import com.edutrack.domain.usecase.CreateEnrollmentUseCase
+import com.edutrack.domain.usecase.CreateEnrollmentsBatchUseCase
 import com.edutrack.domain.usecase.DeleteEnrollmentUseCase
 import com.edutrack.domain.usecase.UpdateEnrollmentUseCase
 import com.edutrack.presentation.state.EnrollmentUiState
@@ -29,6 +31,7 @@ import javax.inject.Inject
 class EnrollmentViewModel @Inject constructor(
     private val enrollmentRepository: EnrollmentRepository,
     private val createEnrollmentUseCase: CreateEnrollmentUseCase,
+    private val createEnrollmentsBatchUseCase: CreateEnrollmentsBatchUseCase,
     private val updateEnrollmentUseCase: UpdateEnrollmentUseCase,
     private val deleteEnrollmentUseCase: DeleteEnrollmentUseCase,
     private val selectedSemesterStore: SelectedSemesterStore
@@ -104,10 +107,10 @@ class EnrollmentViewModel @Inject constructor(
         }
     }
 
-    fun enrollStudent(enrollment: Enrollment) {
+    fun enrollStudent(enrollment: Enrollment, actorRole: UserRole = UserRole.COORDINATOR) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionLoading = true, error = null, userMessage = null) }
-            val result = createEnrollmentUseCase(enrollment)
+            val result = createEnrollmentUseCase(enrollment, actorRole)
             result.fold(
                 onSuccess = {
                     _uiState.update {
@@ -129,10 +132,44 @@ class EnrollmentViewModel @Inject constructor(
         }
     }
 
-    fun updateEnrollment(enrollment: Enrollment) {
+    fun enrollStudentsBatch(
+        studentIds: List<String>,
+        courseId: String,
+        courseName: String,
+        actorRole: UserRole = UserRole.COORDINATOR
+    ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionLoading = true, error = null, userMessage = null) }
-            val result = updateEnrollmentUseCase(enrollment)
+            val result = createEnrollmentsBatchUseCase(
+                studentIds = studentIds,
+                courseId = courseId,
+                actorRole = actorRole
+            )
+            result.fold(
+                onSuccess = { count ->
+                    _uiState.update {
+                        it.copy(
+                            isActionLoading = false,
+                            userMessage = "Se matricularon $count estudiante(s) en '$courseName'."
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            isActionLoading = false,
+                            error = error.message ?: "Error al registrar matrículas grupales."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun updateEnrollment(enrollment: Enrollment, actorRole: UserRole = UserRole.COORDINATOR) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isActionLoading = true, error = null, userMessage = null) }
+            val result = updateEnrollmentUseCase(enrollment, actorRole)
             result.fold(
                 onSuccess = {
                     _uiState.update {
@@ -154,10 +191,10 @@ class EnrollmentViewModel @Inject constructor(
         }
     }
 
-    fun deleteEnrollment(enrollmentId: String) {
+    fun deleteEnrollment(enrollmentId: String, actorRole: UserRole = UserRole.COORDINATOR) {
         viewModelScope.launch {
             _uiState.update { it.copy(isActionLoading = true, error = null, userMessage = null) }
-            val result = deleteEnrollmentUseCase(enrollmentId)
+            val result = deleteEnrollmentUseCase(enrollmentId, actorRole)
             result.fold(
                 onSuccess = {
                     _uiState.update {

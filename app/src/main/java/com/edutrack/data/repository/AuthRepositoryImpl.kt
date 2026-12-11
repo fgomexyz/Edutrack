@@ -32,7 +32,10 @@ class AuthRepositoryImpl @Inject constructor(
         return try {
             val firebaseUser = firebaseAuthDataSource.signInWithEmail(email, password)
             val userDto = userDataSource.getUserById(firebaseUser.uid)
-                ?: throw IllegalStateException("Perfil de usuario no encontrado en la base de datos.")
+            if (userDto == null) {
+                firebaseAuthDataSource.signOut()
+                throw IllegalStateException("Perfil de usuario no encontrado en la base de datos.")
+            }
             Result.success(userDto.toDomain())
         } catch (e: Exception) {
             Result.failure(e)
